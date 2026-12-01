@@ -131,7 +131,7 @@ export function buildGalaxyAct(dpr = 1) {
     cPos.set(positions.subarray(src, src + 3), i * 3);
     const kind = i % 7;
     if (kind === 0) cCol.set([0.26, 0.14, 0.10], i * 3);       // warm gold-amber core nebula
-    else if (kind === 1) cCol.set([0.19, 0.10, 0.24], i * 3);  // violet-plum twilight nebula
+    else if (kind === 1) cCol.set([0.12, 0.15, 0.25], i * 3);  // cool steel-sapphire nebula
     else cCol.set([0.07, 0.15, 0.28], i * 3);                  // sapphire spiral arm nebula
   }
   const cloudGeo = new THREE.BufferGeometry();
@@ -215,17 +215,17 @@ export function buildGalaxyAct(dpr = 1) {
         if (d > 0.495) discard;
 
         float fade = smoothstep(0.49, 0.08, d);
-        float expProfile = exp(-d * d * 32.0) * 0.60 + exp(-d * d * 7.2) * 0.24 + exp(-d * d * 2.4) * 0.09;
+        float expProfile = exp(-d * d * 42.0) * 0.56 + exp(-d * d * 11.0) * 0.20 + exp(-d * d * 3.6) * 0.06;
         float wisp = fbm(centered * 5.2 + vec2(uTime * 0.015, -uTime * 0.012));
         float wispMod = mix(0.76, 1.24, wisp);
 
-        vec3 coreCol = vec3(1.0, 0.84, 0.56);
-        vec3 midViolet = vec3(0.32, 0.16, 0.40);
-        vec3 outerIndigo = vec3(0.09, 0.16, 0.38);
+        vec3 coreCol = vec3(1.00, 0.90, 0.72);
+        vec3 midAmber = vec3(0.42, 0.28, 0.16);
+        vec3 outerDust = vec3(0.10, 0.15, 0.28);
 
-        vec3 col = mix(outerIndigo, midViolet, smoothstep(0.42, 0.14, d));
+        vec3 col = mix(outerDust, midAmber, smoothstep(0.42, 0.14, d));
         col = mix(col, coreCol, smoothstep(0.20, 0.02, d));
-        float alpha = clamp(expProfile * fade * wispMod * 0.62, 0.0, 1.0);
+        float alpha = clamp(expProfile * fade * wispMod * 0.44, 0.0, 1.0);
         if (alpha <= 0.002) discard;
 
         gl_FragColor = vec4(col, alpha);
