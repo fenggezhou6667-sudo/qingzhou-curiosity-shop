@@ -7,6 +7,7 @@ import { OutputPass } from './vendor/three/postprocessing/OutputPass.js';
 
 import { buildGalaxyAct } from './galaxy-act.js';
 import { createDescentRig } from './descent-rig.js';
+import { createTransitionCompositor } from './transition-compositor.js';
 import { buildSunflowerAct } from './sunflower-act.js';
 import {
   buildRoomAct,
@@ -96,11 +97,14 @@ const state = {
   darkroomLoadingToken: 0,
 
   // Active transition director
-  transition: null, // { kind: 'dive'|'rise'|'enterRoom'|'exitRoom'|'crossJump', elapsed, dur, startPos, startLook }
+  transition: null, // { kind: 'dive'|'rise'|'enterRoom'|'exitRoom'|'crossJump', startMs, dur, startPos, startLook }
+  transitionTargetAct: null,
   previewDive: -1,
   previewDoorWipe: -1,
   previewCrossJump: -1,
   previewCrossTarget: 'room',
+  previewRise: -1,
+  previewExitRoom: -1,
 
   // Room & Cottage asset loading status
   roomLoaded: false,
@@ -159,6 +163,7 @@ const outputPass = new OutputPass();
 composer.addPass(renderPass);
 composer.addPass(bloomPass);
 composer.addPass(outputPass);
+const transitionCompositor = createTransitionCompositor(renderer, window.innerWidth, window.innerHeight, dpr);
 
 /* =========================================================================
    3. BUILD THE 3 PROCEDURAL ACT STAGE CONTAINERS + PHASE 3 TRANSITION RIGS
@@ -579,6 +584,7 @@ function ensureRoomLoaded() {
     // Update city beacon highlight & golden filaments for initial state
     highlightSelectedCityBeacon();
     state.roomLoaded = true;
+    setTimeout(() => warmUpActShaders('room'), 60);
   }).catch((err) => {
     console.error('[CuriosityRoom] Failed loading miniature GLBs:', err);
     state.roomLoadingPromise = null;
@@ -599,6 +605,10 @@ function ensureSunflowerCottageLoaded() {
       (gltf) => {
         sunflowerAct.mountSculptedCottage(gltf.scene);
         state.cottageLoaded = true;
+        setTimeout(() => {
+          warmUpActShaders('horizon');
+          warmUpActShaders('sunflower');
+        }, 60);
         resolve();
       },
       undefined,
@@ -730,14 +740,39 @@ function applyActAtmosphere(act) {
   }
 }
 
+function warmUpActShaders(actName) {
+  if (
+    state.transition ||
+    state.previewDive >= 0 ||
+    state.previewDoorWipe >= 0 ||
+    state.previewCrossJump >= 0 ||
+    state.previewRise >= 0 ||
+    state.previewExitRoom >= 0
+  ) {
+    return;
+  }
+  const prevPos = camera.position.clone();
+  const prevQuat = camera.quaternion.clone();
+  const prevFov = camera.fov;
+  applyActAtmosphere(actName);
+  camera.updateMatrixWorld(true);
+  transitionCompositor.warmUp(() => renderer.render(scene, camera));
+  applyActAtmosphere(state.act);
+  camera.position.copy(prevPos);
+  camera.quaternion.copy(prevQuat);
+  setCameraFov(prevFov);
+  camera.updateMatrixWorld(true);
+}
+
 function syncHudUI() {
-  document.body.dataset.act = state.act;
+  const displayAct = state.transitionTargetAct || state.act;
+  document.body.dataset.act = displayAct;
   document.body.dataset.inspect = state.focusedExhibit || 'none';
 
   const badge = document.getElementById('hud-act-badge');
   if (badge) {
-    if (state.act === 'galaxy') badge.textContent = 'ACT I · 旋臂银河';
-    else if (state.act === 'sunflower') badge.textContent = 'ACT II · 紫金花海';
+    if (displayAct === 'galaxy') badge.textContent = 'ACT I · 旋臂银河';
+    else if (displayAct === 'sunflower') badge.textContent = 'ACT II · 紫金花海';
     else if (state.focusedExhibit) {
       const ex = getExhibitById(state.focusedExhibit);
       badge.textContent = `ACT III · ${ex ? ex.name : '微缩奇珍阁'}`;
@@ -747,18 +782,24 @@ function syncHudUI() {
   }
 
   document.querySelectorAll('.act-pill[data-act-target]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.actTarget === state.act);
+    btn.classList.toggle('is-active', btn.dataset.actTarget === displayAct);
   });
 
+  const inTransition = Boolean(state.transition) ||
+    state.previewDive >= 0 ||
+    state.previewDoorWipe >= 0 ||
+    state.previewCrossJump >= 0 ||
+    state.previewRise >= 0 ||
+    state.previewExitRoom >= 0;
   const galaxyBar = document.getElementById('act-galaxy-bar');
   const sunflowerBar = document.getElementById('act-sunflower-bar');
   const exhibitDock = document.getElementById('exhibit-dock');
   const inspectHint = document.getElementById('inspect-hint');
 
-  if (galaxyBar) galaxyBar.hidden = (state.act !== 'galaxy');
-  if (sunflowerBar) sunflowerBar.hidden = (state.act !== 'sunflower');
-  if (exhibitDock) exhibitDock.hidden = (state.act !== 'room');
-  if (inspectHint) inspectHint.hidden = !(state.act === 'room' && state.focusedExhibit);
+  if (galaxyBar) galaxyBar.hidden = inTransition || (state.act !== 'galaxy');
+  if (sunflowerBar) sunflowerBar.hidden = inTransition || (state.act !== 'sunflower');
+  if (exhibitDock) exhibitDock.hidden = inTransition || (state.act !== 'room');
+  if (inspectHint) inspectHint.hidden = inTransition || !(state.act === 'room' && state.focusedExhibit);
 
   document.querySelectorAll('.exhibit-pill[data-exhibit]').forEach((btn) => {
     const isAct = btn.dataset.exhibit === state.focusedExhibit;
@@ -823,7 +864,7 @@ function updateSpatialMarkers() {
 
 const beaconPinVec = new THREE.Vector3();
 
-  if (!state.transition && state.previewDive < 0 && state.previewDoorWipe < 0 && state.previewCrossJump < 0) {
+  if (!state.transition && state.previewDive < 0 && state.previewDoorWipe < 0 && state.previewCrossJump < 0 && state.previewRise < 0 && state.previewExitRoom < 0) {
     if (state.act === 'galaxy') {
       galaxyAct.getBeaconWorldPos(beaconPinVec);
       beaconPinVec.y += 0.72;
@@ -884,10 +925,20 @@ function clearTransitionVeil() {
   }
 }
 
+function prepareTransitionStart(targetAct) {
+  state.focusedExhibit = null;
+  state.hoveredExhibit = null;
+  state.hoveredObjectName = null;
+  state.transitionTargetAct = targetAct;
+  document.activeElement?.blur?.();
+  clearTransitionVeil();
+  syncHudUI();
+}
+
 function startCloudBreakDive() {
   if (state.transition) return;
   playChimeSound();
-  clearTransitionVeil();
+  prepareTransitionStart('sunflower');
   ensureSunflowerCottageLoaded().catch(() => {});
   ensureRoomLoaded().catch(() => {});
   if (prefersReducedMotion) {
@@ -896,9 +947,8 @@ function startCloudBreakDive() {
   }
   state.transition = {
     kind: 'dive',
-    elapsed: 0,
+    startMs: null,
     dur: 2.85,
-    swapped: false,
     startPos: camPos.clone(),
     startLook: camLook.clone()
   };
@@ -907,16 +957,15 @@ function startCloudBreakDive() {
 function startRiseToGalaxy() {
   if (state.transition) return;
   playChimeSound();
-  clearTransitionVeil();
+  prepareTransitionStart('galaxy');
   if (prefersReducedMotion) {
     goAct('galaxy', true);
     return;
   }
   state.transition = {
     kind: 'rise',
-    elapsed: 0,
-    dur: 2.0,
-    swapped: false,
+    startMs: null,
+    dur: 1.85,
     startPos: camPos.clone(),
     startLook: camLook.clone()
   };
@@ -925,7 +974,7 @@ function startRiseToGalaxy() {
 async function startEnterRoomTransition() {
   if (state.transition) return;
   playChimeSound();
-  clearTransitionVeil();
+  prepareTransitionStart('room');
   await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
   if (prefersReducedMotion) {
     goAct('room', true);
@@ -933,9 +982,8 @@ async function startEnterRoomTransition() {
   }
   state.transition = {
     kind: 'enterRoom',
-    elapsed: 0,
-    dur: 1.70,
-    swapped: false,
+    startMs: null,
+    dur: 2.10,
     startPos: camPos.clone(),
     startLook: camLook.clone()
   };
@@ -944,17 +992,15 @@ async function startEnterRoomTransition() {
 function startExitRoomToSunflower() {
   if (state.transition) return;
   playWoodTapSound();
-  clearTransitionVeil();
-  state.focusedExhibit = null;
+  prepareTransitionStart('sunflower');
   if (prefersReducedMotion) {
     goAct('sunflower', true);
     return;
   }
   state.transition = {
     kind: 'exitRoom',
-    elapsed: 0,
-    dur: 1.45,
-    swapped: false,
+    startMs: null,
+    dur: 1.25,
     startPos: camPos.clone(),
     startLook: camLook.clone()
   };
@@ -963,21 +1009,19 @@ function startExitRoomToSunflower() {
 async function startCrossActJump(targetAct) {
   if (state.transition || state.act === targetAct) return;
   playChimeSound();
-  clearTransitionVeil();
+  prepareTransitionStart(targetAct);
   if (targetAct === 'sunflower') await ensureSunflowerCottageLoaded();
   if (targetAct === 'room') await ensureRoomLoaded();
   if (prefersReducedMotion) {
     goAct(targetAct, true);
     return;
   }
-  state.focusedExhibit = null;
   state.transition = {
     kind: 'crossJump',
     sourceAct: state.act,
     targetAct,
-    elapsed: 0,
-    dur: 0.85,
-    swapped: false,
+    startMs: null,
+    dur: 0.95,
     startPos: camPos.clone(),
     startLook: camLook.clone()
   };
@@ -1007,9 +1051,12 @@ async function goAct(act, instant = false) {
     return;
   }
   state.transition = null;
+  state.transitionTargetAct = null;
   state.previewDive = -1;
   state.previewDoorWipe = -1;
   state.previewCrossJump = -1;
+  state.previewRise = -1;
+  state.previewExitRoom = -1;
   state.act = act;
   if (act !== 'room') state.focusedExhibit = null;
   setCameraFov(44);
@@ -1359,10 +1406,10 @@ const smoothstepJS = (e0, e1, x) => {
   return t * t * (3 - 2 * t);
 };
 
-const ORBIT_START_POS = new THREE.Vector3(-1.8, 3.6, 15.5);
-const ORBIT_END_POS = new THREE.Vector3(0.4, 0.6, -5.5);
-const ORBIT_START_LOOK = new THREE.Vector3(0.0, -3.2, -26.0);
-const ORBIT_END_LOOK = new THREE.Vector3(0.2, -11.5, -24.0);
+const ORBIT_START_POS = new THREE.Vector3(-4.5, 9.5, 29.0);
+const ORBIT_END_POS = new THREE.Vector3(0.4, 3.2, 5.5);
+const ORBIT_START_LOOK = new THREE.Vector3(0.0, -8.5, -24.0);
+const ORBIT_END_LOOK = new THREE.Vector3(0.1, -15.5, -24.0);
 
 const _vBeacon = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
@@ -1371,6 +1418,56 @@ const _vHigh = new THREE.Vector3();
 const _vLookHigh = new THREE.Vector3();
 const _vTmp = new THREE.Vector3();
 const _vProj = new THREE.Vector3();
+const _vGalPos = new THREE.Vector3();
+const _vGalLook = new THREE.Vector3();
+const _vHorPos = new THREE.Vector3();
+const _vHorLook = new THREE.Vector3();
+const _vMeadPos = new THREE.Vector3();
+const _vMeadLook = new THREE.Vector3();
+const _vRoomPos = new THREE.Vector3();
+const _vRoomLook = new THREE.Vector3();
+const _vStartPos = new THREE.Vector3();
+const _vStartLook = new THREE.Vector3();
+
+function projectScreenCenterUV(worldPos, cam) {
+  _vProj.copy(worldPos).project(cam);
+  return {
+    x: clamp(_vProj.x * 0.5 + 0.5, 0.12, 0.88),
+    y: clamp(_vProj.y * 0.5 + 0.5, 0.12, 0.88)
+  };
+}
+
+function getGalaxyRestingPose(yaw, pitch, dist) {
+  const cosP = Math.cos(pitch);
+  return {
+    pos: new THREE.Vector3(
+      Math.sin(yaw) * cosP * dist,
+      Math.sin(pitch) * dist,
+      Math.cos(yaw) * cosP * dist
+    ),
+    look: new THREE.Vector3(0, 0, 0)
+  };
+}
+
+function renderActScene(actName, pos, look, fov, elapsed, dt, opts = {}) {
+  applyActAtmosphere(actName);
+  setCameraFov(fov);
+  camera.position.copy(pos);
+  camera.lookAt(look);
+  camera.updateMatrixWorld(true);
+  if (actName === 'sunflower' && typeof opts.doorOpen === 'number') {
+    sunflowerAct.setDoorOpen(opts.doorOpen, true);
+  }
+  updateActiveWorldSimulations(elapsed, dt);
+  if (actName === 'horizon' && opts.updateDescent) {
+    descentRig.update(opts.diveP ?? 0.5, elapsed, camera, Boolean(opts.isRise), opts.starCenter || null);
+  }
+  if (opts.useMainComposer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
 
 function updateActiveWorldSimulations(elapsed, dt) {
   if (galaxyAct.group.visible) {
@@ -1428,143 +1525,352 @@ function updateActiveWorldSimulations(elapsed, dt) {
   }
 }
 
-function applyDiveFrame(p, startPos, startLook, elapsed, dt, isRise = false) {
+function applyDiveFrame(p, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  setCameraFov(44 + 24 * Math.pow(Math.sin(p * Math.PI), 1.25));
+  const fov = 44 + 14 * Math.pow(Math.sin(p * Math.PI), 1.15);
 
-  if (p < 0.34) {
-    applyActAtmosphere('galaxy');
-    galaxyAct.getBeaconWorldPos(_vBeacon);
-    _vDir.copy(startPos).sub(_vBeacon).normalize();
-    _vNear.copy(_vBeacon).addScaledVector(_vDir, 0.72);
-    const tIn = clamp(p / 0.34, 0, 1);
-    const accel = easeInPow(tIn, 2.15);
-    const gazeLock = easeOutCubic(Math.min(1, tIn * 1.45));
-    camPos.lerpVectors(startPos, _vNear, accel);
-    camLook.lerpVectors(startLook, _vBeacon, gazeLock);
-  } else if (p < 0.72) {
-    applyActAtmosphere('horizon');
-    const cruise = (p - 0.34) / 0.38;
-    camPos.lerpVectors(ORBIT_START_POS, ORBIT_END_POS, cruise);
-    camLook.lerpVectors(ORBIT_START_LOOK, ORBIT_END_LOOK, cruise);
-  } else {
-    if (state.act !== 'sunflower' && !isRise) {
+  // 1. Galaxy approach pose (p in [0, 0.42])
+  galaxyAct.getBeaconWorldPos(_vBeacon);
+  _vDir.copy(startPos).sub(_vBeacon).normalize();
+  _vNear.copy(_vBeacon).addScaledVector(_vDir, 0.85);
+  const tGal = clamp(p / 0.36, 0, 1);
+  const accelGal = easeInPow(tGal, 2.05);
+  _vGalPos.lerpVectors(startPos, _vNear, accelGal);
+  _vGalLook.lerpVectors(startLook, _vBeacon, easeOutCubic(Math.min(1, tGal * 1.45)));
+
+  // 2. Orbital planet horizon cruise pose (p in [0.22, 0.82])
+  const cruise = clamp((p - 0.22) / 0.58, 0, 1);
+  _vHorPos.lerpVectors(ORBIT_START_POS, ORBIT_END_POS, cruise);
+  _vHorLook.lerpVectors(ORBIT_START_LOOK, ORBIT_END_LOOK, cruise);
+
+  // 3. Meadow descent pose (p in [0.62, 1.00])
+  const endPose = getSunflowerCameraPose(0, 0, 0);
+  const decel = easeOutCubic(clamp((p - 0.62) / 0.38, 0, 1));
+  _vHigh.copy(endPose.pos).add(_vTmp.set(0, 9.5, 4.0));
+  _vLookHigh.copy(endPose.look).add(_vTmp.set(0, 2.4, -1.2));
+  _vMeadPos.lerpVectors(_vHigh, endPose.pos, decel);
+  _vMeadLook.lerpVectors(_vLookHigh, endPose.look, decel);
+
+  // Project beacon screen coordinate from current Galaxy pose for radial bridge origin
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  camera.position.copy(_vGalPos);
+  camera.lookAt(_vGalLook);
+  camera.updateMatrixWorld(true);
+  const starCenter = projectScreenCenterUV(_vBeacon, camera);
+
+  if (p < 0.22) {
+    camPos.copy(_vGalPos);
+    camLook.copy(_vGalLook);
+    renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt, { useMainComposer: true });
+    descentRig.update(p, elapsed, camera, false, starCenter);
+    descentRig.renderOverlay(renderer);
+  } else if (p < 0.42) {
+    const mix = smoothstepJS(0.22, 0.42, p);
+    transitionCompositor.renderInto('from', () => renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt));
+    transitionCompositor.renderInto('to', () => renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { updateDescent: true, diveP: p, starCenter }));
+    camPos.copy(_vHorPos);
+    camLook.copy(_vHorLook);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'radial_star_bridge',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      center: starCenter,
+      intensity: 0.78,
+      bloomBoost: 0.16
+    });
+    descentRig.update(p, elapsed, camera, false, starCenter);
+    descentRig.renderOverlay(renderer);
+  } else if (p < 0.62) {
+    camPos.copy(_vHorPos);
+    camLook.copy(_vHorLook);
+    renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { useMainComposer: true, updateDescent: true, diveP: p, starCenter });
+    descentRig.renderOverlay(renderer);
+  } else if (p < 0.82) {
+    if (p >= 0.72 && state.act !== 'sunflower') {
       state.act = 'sunflower';
       state.sunflowerWalk = 0;
       state.targetSunflowerWalk = 0;
       syncHudUI();
     }
-    applyActAtmosphere('sunflower');
-    sunflowerAct.setDoorOpen(0, true);
-    const decel = easeOutCubic((p - 0.72) / 0.28);
-    const endPose = getSunflowerCameraPose(0, 0, 0);
-    _vHigh.copy(endPose.pos).add(_vTmp.set(0, 10.5, 4.2));
-    _vLookHigh.copy(endPose.look).add(_vTmp.set(0, 2.8, -1.5));
-    camPos.lerpVectors(_vHigh, endPose.pos, decel);
-    camLook.lerpVectors(_vLookHigh, endPose.look, decel);
+    const mix = smoothstepJS(0.62, 0.82, p);
+    transitionCompositor.renderInto('from', () => renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { updateDescent: true, diveP: p }));
+    transitionCompositor.renderInto('to', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 0 }));
+    camPos.copy(_vMeadPos);
+    camLook.copy(_vMeadLook);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'cloud_wisps_dissolve',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      intensity: 0.85,
+      bloomBoost: 0.18
+    });
+    descentRig.update(p, elapsed, camera, false, null);
+    descentRig.renderOverlay(renderer);
+  } else {
+    if (state.act !== 'sunflower') {
+      state.act = 'sunflower';
+      state.sunflowerWalk = 0;
+      state.targetSunflowerWalk = 0;
+      syncHudUI();
+    }
+    camPos.copy(_vMeadPos);
+    camLook.copy(_vMeadLook);
+    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
+    descentRig.update(p, elapsed, camera, false, null);
+    descentRig.renderOverlay(renderer);
   }
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  camera.updateMatrixWorld(true);
-  updateActiveWorldSimulations(elapsed, dt);
-  descentRig.update(p, elapsed, camera, isRise);
 }
 
 function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
-  const gy = sunflowerAct.groundY(0, -18.5);
-  const foyerDestPos = new THREE.Vector3(0.0, gy + 1.86, -16.85);
-  const foyerDestLook = new THREE.Vector3(0.0, gy + 1.86, -19.50);
-  const roomStartPos = new THREE.Vector3(0.0, 2.28, 9.80);
+  clearTransitionVeil();
+  const fov = 44 + 8 * Math.pow(Math.sin(pEnter * Math.PI), 1.2);
+  const doorOpen = clamp(pEnter / 0.30, 0, 1);
 
-  setCameraFov(44 + 10 * Math.pow(Math.sin(pEnter * Math.PI), 1.3));
+  // Follow the stone garden path all the way up the steps and 0.53m INSIDE the open cottage doorway!
+  const uPath = clamp(pEnter / 0.78, 0, 1);
+  const walkT = 0.38 * uPath + 0.62 * smoothstepJS(0, 1, uPath);
+  const destZ = -16.85;
+  const curZ = THREE.MathUtils.lerp(startPos.z, destZ, walkT);
+  const startBiasX = startPos.x - sunflowerAct.pathCenterX(startPos.z);
+  const curX = sunflowerAct.pathCenterX(curZ) + startBiasX * (1.0 - Math.min(1, walkT * 1.45));
+  const gyFoyer = sunflowerAct.groundY(0, -18.5);
+  const pathY = sunflowerAct.groundY(curX, curZ) + 1.88;
+  const foyerY = gyFoyer + 1.82;
+  const curY = THREE.MathUtils.lerp(Math.max(startPos.y, pathY), foyerY, Math.pow(walkT, 1.35));
+  _vMeadPos.set(curX, curY, curZ);
 
-  if (pEnter < 0.52) {
-    applyActAtmosphere('sunflower');
-    sunflowerAct.setDoorOpen(clamp(pEnter / 0.34, 0, 1), true);
-    const accel = easeInPow(pEnter / 0.52, 1.85);
-    camPos.lerpVectors(startPos, foyerDestPos, accel);
-    camLook.lerpVectors(startLook, foyerDestLook, Math.min(1, accel * 1.15));
+  const lookZ = THREE.MathUtils.lerp(startLook.z, -20.2, Math.min(1, walkT * 1.12));
+  const lookX = sunflowerAct.pathCenterX(Math.max(-18.5, lookZ)) * (1.0 - Math.min(1, walkT * 1.2));
+  const lookY = THREE.MathUtils.lerp(startLook.y, gyFoyer + 1.80, Math.min(1, walkT * 1.15));
+  _vMeadLook.set(lookX, lookY, lookZ);
+
+  // Incoming Curiosity Room glide from interior entrance -> clear ROOM_OVERVIEW_POS
+  const roomProg = clamp((pEnter - 0.54) / 0.46, 0, 1);
+  const roomDecel = easeOutCubic(roomProg);
+  _vRoomPos.lerpVectors(_vHigh.set(0.0, 2.55, 10.20), ROOM_OVERVIEW_POS, roomDecel);
+  _vRoomLook.copy(ROOM_OVERVIEW_TARGET);
+
+  if (pEnter < 0.54) {
+    camPos.copy(_vMeadPos);
+    camLook.copy(_vMeadLook);
+    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen });
+  } else if (pEnter < 0.80) {
+    if (pEnter >= 0.67 && state.act !== 'room') {
+      state.act = 'room';
+      state.focusedExhibit = null;
+      syncHudUI();
+    }
+    const mix = smoothstepJS(0.54, 0.80, pEnter);
+    transitionCompositor.renderInto('from', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 1.0 }));
+    transitionCompositor.renderInto('to', () => renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt));
+    camPos.copy(_vRoomPos);
+    camLook.copy(_vRoomLook);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'doorway_iris_bloom',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      center: { x: 0.5, y: 0.5 },
+      intensity: 1.0,
+      bloomBoost: 0.42
+    });
   } else {
     if (state.act !== 'room') {
       state.act = 'room';
       state.focusedExhibit = null;
       syncHudUI();
     }
-    applyActAtmosphere('room');
-    const decel = easeOutCubic((pEnter - 0.52) / 0.48);
-    camPos.lerpVectors(roomStartPos, ROOM_OVERVIEW_POS, decel);
-    camLook.copy(ROOM_OVERVIEW_TARGET);
+    camPos.copy(_vRoomPos);
+    camLook.copy(_vRoomLook);
+    renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
   }
+}
 
-  const warmPulse = Math.exp(-Math.pow((pEnter - 0.52) / 0.16, 2.0));
-  bloomPass.strength += warmPulse * 0.72;
-  bloomPass.threshold = Math.max(0.42, bloomPass.threshold - warmPulse * 0.36);
-  renderer.toneMappingExposure += warmPulse * 0.36;
+function renderRiseFrame(p, startPos, startLook, targetPos, targetLook, elapsed, dt) {
+  clearTransitionVeil();
+  const fov = 44 + 8 * Math.sin(p * Math.PI);
 
-  const veil = document.getElementById('matchcut-veil');
-  if (veil) {
-    veil.dataset.veil = 'warm-door';
-    const veilOpacity = pEnter < 0.52
-      ? smoothstepJS(0.32, 0.495, pEnter)
-      : (1.0 - smoothstepJS(0.545, 0.80, pEnter));
-    veil.style.opacity = String(clamp(veilOpacity, 0, 1).toFixed(3));
+  // Outgoing Sunflower Meadow: gentle upward lift + tilt gaze toward deep twilight zenith stars
+  const upT = smoothstepJS(0.0, 0.72, p);
+  _vMeadPos.set(startPos.x, startPos.y + upT * 4.2, startPos.z + upT * 1.4);
+  _vMeadLook.set(
+    startLook.x * (1.0 - upT * 0.7),
+    THREE.MathUtils.lerp(startLook.y, 30.0, Math.pow(upT, 0.72)),
+    startLook.z - upT * 6.0
+  );
+
+  // Incoming Spiral Galaxy: smooth pull-back from mid-core distance into resting orbit
+  const galT = easeOutCubic(clamp((p - 0.34) / 0.66, 0, 1));
+  _vHigh.copy(targetPos).multiplyScalar(0.70);
+  _vGalPos.lerpVectors(_vHigh, targetPos, galT);
+  _vGalLook.copy(targetLook);
+
+  if (p < 0.34) {
+    camPos.copy(_vMeadPos);
+    camLook.copy(_vMeadLook);
+    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
+  } else if (p < 0.72) {
+    if (p >= 0.54 && state.act !== 'galaxy') {
+      state.act = 'galaxy';
+      syncHudUI();
+    }
+    const mix = smoothstepJS(0.34, 0.72, p);
+    transitionCompositor.renderInto('from', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 0 }));
+    transitionCompositor.renderInto('to', () => renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt));
+    camPos.copy(_vGalPos);
+    camLook.copy(_vGalLook);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'radial_star_bridge',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      center: { x: 0.5, y: 0.50 },
+      intensity: 0.72,
+      bloomBoost: 0.14
+    });
+  } else {
+    if (state.act !== 'galaxy') {
+      state.act = 'galaxy';
+      syncHudUI();
+    }
+    camPos.copy(_vGalPos);
+    camLook.copy(_vGalLook);
+    renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt, { useMainComposer: true });
   }
+}
 
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  camera.updateMatrixWorld(true);
-  updateActiveWorldSimulations(elapsed, dt);
-  composer.render();
+function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
+  clearTransitionVeil();
+  const fov = 44;
+
+  // Outgoing Curiosity Room: light gentle step back
+  const outT = smoothstepJS(0.0, 0.70, p);
+  _vRoomPos.set(startPos.x, startPos.y + outT * 0.16, startPos.z + outT * 1.25);
+  _vRoomLook.copy(startLook);
+
+  // Incoming Sunflower Meadow: step smoothly backward along path (walk 0.28 -> 0.14)
+  const inT = easeOutCubic(clamp((p - 0.24) / 0.76, 0, 1));
+  const meadowWalk = THREE.MathUtils.lerp(0.28, 0.14, inT);
+  const meadowPose = getSunflowerCameraPose(meadowWalk, 0, 0);
+  const doorOpen = clamp(1.0 - (p - 0.45) / 0.48, 0, 1) * 0.45;
+
+  if (p < 0.24) {
+    camPos.copy(_vRoomPos);
+    camLook.copy(_vRoomLook);
+    renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
+  } else if (p < 0.70) {
+    if (p >= 0.47 && state.act !== 'sunflower') {
+      state.act = 'sunflower';
+      state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
+      syncHudUI();
+    }
+    const mix = smoothstepJS(0.24, 0.70, p);
+    transitionCompositor.renderInto('from', () => renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt));
+    transitionCompositor.renderInto('to', () => renderActScene('sunflower', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { doorOpen }));
+    camPos.copy(meadowPose.pos);
+    camLook.copy(meadowPose.look);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'gallery_vignette_dissolve',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      intensity: 0.85,
+      warmTint: 0.55,
+      bloomBoost: 0.30
+    });
+  } else {
+    if (state.act !== 'sunflower') {
+      state.act = 'sunflower';
+      state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
+      syncHudUI();
+    }
+    camPos.copy(meadowPose.pos);
+    camLook.copy(meadowPose.look);
+    renderActScene('sunflower', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { useMainComposer: true, doorOpen });
+  }
 }
 
 function renderCrossJumpFrame(p, sourceAct, targetAct, startPos, startLook, elapsed, dt) {
-  setCameraFov(44);
-  const veil = document.getElementById('matchcut-veil');
-  if (veil) {
-    veil.dataset.veil = 'ink-gold';
-    const op = p < 0.22
-      ? smoothstepJS(0.0, 0.20, p)
-      : (1.0 - smoothstepJS(0.24, 0.44, p));
-    veil.style.opacity = String(clamp(op, 0, 1).toFixed(3));
+  clearTransitionVeil();
+  const fov = 44;
+
+  // Outgoing act subtle forward drift
+  const outT = smoothstepJS(0.0, 0.72, p);
+  _vStartPos.lerpVectors(startPos, _vTmp.copy(startPos).lerp(startLook, 0.05), outT);
+  _vStartLook.copy(startLook);
+
+  // Target act Micro Dolly-In starting from 0.18 through 1.00 (100% symmetrical both ways!)
+  const dollyT = easeOutCubic(clamp((p - 0.18) / 0.82, 0, 1));
+  let toPos = _vRoomPos;
+  let toLook = _vRoomLook;
+  if (targetAct === 'room') {
+    toPos.lerpVectors(_vHigh.copy(ROOM_OVERVIEW_POS).add(_vTmp.set(0, 0.22, 1.15)), ROOM_OVERVIEW_POS, dollyT);
+    toLook.copy(ROOM_OVERVIEW_TARGET);
+  } else if (targetAct === 'galaxy') {
+    const rest = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist + 2.6 * (1.0 - dollyT));
+    toPos.copy(rest.pos);
+    toLook.copy(rest.look);
+  } else {
+    const endPose = getSunflowerCameraPose(0, 0, 0);
+    toPos.lerpVectors(_vHigh.copy(endPose.pos).add(_vTmp.set(0, 0.65, 1.8)), endPose.pos, dollyT);
+    toLook.copy(endPose.look);
   }
 
-  if (p < 0.22) {
-    applyActAtmosphere(sourceAct);
-    const drift = smoothstepJS(0.0, 0.22, p) * 0.06;
-    camPos.lerpVectors(startPos, _vTmp.copy(startPos).lerp(startLook, drift), 1.0);
-    camLook.copy(startLook);
+  if (p < 0.18) {
+    camPos.copy(_vStartPos);
+    camLook.copy(_vStartLook);
+    renderActScene(sourceAct, _vStartPos, _vStartLook, fov, elapsed, dt, { useMainComposer: true });
+  } else if (p < 0.72) {
+    if (p >= 0.45 && state.act !== targetAct) {
+      state.act = targetAct;
+      state.focusedExhibit = null;
+      syncHudUI();
+    }
+    const mix = smoothstepJS(0.18, 0.72, p);
+    transitionCompositor.renderInto('from', () => renderActScene(sourceAct, _vStartPos, _vStartLook, fov, elapsed, dt));
+    transitionCompositor.renderInto('to', () => renderActScene(targetAct, toPos, toLook, fov, elapsed, dt, { doorOpen: 0 }));
+    camPos.copy(toPos);
+    camLook.copy(toLook);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    camera.updateMatrixWorld(true);
+    transitionCompositor.composite({
+      mode: 'gallery_vignette_dissolve',
+      mix,
+      time: elapsed,
+      aspect: camera.aspect,
+      intensity: 0.92,
+      warmTint: 0.0,
+      bloomBoost: 0.30
+    });
   } else {
     if (state.act !== targetAct) {
       state.act = targetAct;
       state.focusedExhibit = null;
       syncHudUI();
     }
-    applyActAtmosphere(targetAct);
-    const sub = easeOutCubic((p - 0.22) / 0.78);
-    if (targetAct === 'room') {
-      camPos.lerpVectors(_vHigh.set(0.0, 3.85, 9.05), ROOM_OVERVIEW_POS, sub);
-      camLook.copy(ROOM_OVERVIEW_TARGET);
-    } else if (targetAct === 'galaxy') {
-      const cosP = Math.cos(state.targetGalaxyPitch);
-      const curDist = state.targetGalaxyDist + 3.4 * (1.0 - sub);
-      camPos.set(
-        Math.sin(state.targetGalaxyYaw) * cosP * curDist,
-        Math.sin(state.targetGalaxyPitch) * curDist,
-        Math.cos(state.targetGalaxyYaw) * cosP * curDist
-      );
-      camLook.set(0.0, 0.0, 0.0);
-    } else {
-      const endPose = getSunflowerCameraPose(0, 0, 0);
-      camPos.lerpVectors(_vHigh.copy(endPose.pos).add(_vTmp.set(0, 0.8, 2.2)), endPose.pos, sub);
-      camLook.copy(endPose.look);
-    }
+    camPos.copy(toPos);
+    camLook.copy(toLook);
+    renderActScene(targetAct, toPos, toLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
   }
-
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  camera.updateMatrixWorld(true);
-  updateActiveWorldSimulations(elapsed, dt);
-  composer.render();
 }
 
 function animate() {
@@ -1577,22 +1883,29 @@ function animate() {
   state.smoothPtrY += (state.pointerNdcY - state.smoothPtrY) * Math.min(1, dt * 4.5);
 
   if (state.previewDive >= 0) {
-    const cosP = Math.cos(state.galaxyPitch);
-    const gStart = new THREE.Vector3(
-      Math.sin(state.galaxyYaw) * cosP * state.galaxyDist,
-      Math.sin(state.galaxyPitch) * state.galaxyDist,
-      Math.cos(state.galaxyYaw) * cosP * state.galaxyDist
-    );
-    applyDiveFrame(state.previewDive, gStart, new THREE.Vector3(0, 0, 0), elapsed, dt, false);
-    composer.render();
-    descentRig.renderOverlay(renderer);
+    const gStart = getGalaxyRestingPose(state.galaxyYaw, state.galaxyPitch, state.galaxyDist);
+    applyDiveFrame(state.previewDive, gStart.pos, gStart.look, elapsed, dt);
     updateSpatialMarkers();
     return;
   }
 
   if (state.previewDoorWipe >= 0) {
-    const porchPreviewStart = getSunflowerCameraPose(0.84, 0, 0);
+    const porchPreviewStart = getSunflowerCameraPose(0.0, 0, 0);
     renderWarmDoorFrame(state.previewDoorWipe, porchPreviewStart.pos, porchPreviewStart.look, elapsed, dt);
+    updateSpatialMarkers();
+    return;
+  }
+
+  if (state.previewRise >= 0) {
+    const meadowStart = getSunflowerCameraPose(0.0, 0, 0);
+    const gGoal = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist);
+    renderRiseFrame(state.previewRise, meadowStart.pos, meadowStart.look, gGoal.pos, gGoal.look, elapsed, dt);
+    updateSpatialMarkers();
+    return;
+  }
+
+  if (state.previewExitRoom >= 0) {
+    renderExitRoomFrame(state.previewExitRoom, ROOM_OVERVIEW_POS, ROOM_OVERVIEW_TARGET, elapsed, dt);
     updateSpatialMarkers();
     return;
   }
@@ -1600,67 +1913,48 @@ function animate() {
   if (state.previewCrossJump >= 0) {
     const targetAct = state.previewCrossTarget || 'room';
     const srcAct = targetAct === 'room' ? 'galaxy' : 'room';
-    const cosP = Math.cos(state.galaxyPitch);
-    const startPos = srcAct === 'galaxy'
-      ? new THREE.Vector3(
-          Math.sin(state.galaxyYaw) * cosP * state.galaxyDist,
-          Math.sin(state.galaxyPitch) * state.galaxyDist,
-          Math.cos(state.galaxyYaw) * cosP * state.galaxyDist
-        )
-      : ROOM_OVERVIEW_POS.clone();
-    const startLook = srcAct === 'galaxy' ? new THREE.Vector3(0, 0, 0) : ROOM_OVERVIEW_TARGET.clone();
+    const gPose = getGalaxyRestingPose(state.galaxyYaw, state.galaxyPitch, state.galaxyDist);
+    const startPos = srcAct === 'galaxy' ? gPose.pos : ROOM_OVERVIEW_POS.clone();
+    const startLook = srcAct === 'galaxy' ? gPose.look : ROOM_OVERVIEW_TARGET.clone();
     renderCrossJumpFrame(state.previewCrossJump, srcAct, targetAct, startPos, startLook, elapsed, dt);
     updateSpatialMarkers();
     return;
   }
 
-  let hasDescentOverlay = false;
-
-  // --- A. ACTIVE TRANSITIONS ---
+  // --- A. ACTIVE WALL-CLOCK TRANSITIONS ---
   if (state.transition) {
     const tr = state.transition;
-    tr.elapsed += dt;
-    const p = clamp(tr.elapsed / tr.dur, 0, 1);
+    if (tr.startMs === null) tr.startMs = performance.now();
+    const p = clamp((performance.now() - tr.startMs) / (tr.dur * 1000), 0, 1);
 
     if (tr.kind === 'dive') {
-      applyDiveFrame(p, tr.startPos, tr.startLook, elapsed, dt, false);
-      hasDescentOverlay = p > 0.002 && p < 0.998;
+      applyDiveFrame(p, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
+        state.act = 'sunflower';
+        state.sunflowerWalk = state.targetSunflowerWalk = 0;
+        state.transitionTargetAct = null;
+        state.transition = null;
         setCameraFov(44);
         clearTransitionVeil();
-        state.transition = null;
+        applyActAtmosphere('sunflower');
+        syncHudUI();
       }
-      composer.render();
-      if (hasDescentOverlay) descentRig.renderOverlay(renderer);
       updateSpatialMarkers();
       return;
     }
 
     if (tr.kind === 'rise') {
-      const cosP = Math.cos(state.targetGalaxyPitch);
-      const gGoalPos = new THREE.Vector3(
-        Math.sin(state.targetGalaxyYaw) * cosP * state.targetGalaxyDist,
-        Math.sin(state.targetGalaxyPitch) * state.targetGalaxyDist,
-        Math.cos(state.targetGalaxyYaw) * cosP * state.targetGalaxyDist
-      );
-      const gGoalLook = new THREE.Vector3(0, 0, 0);
-      const pDive = 1.0 - p;
-      if (pDive < 0.34 && state.act !== 'galaxy') {
-        state.act = 'galaxy';
-        syncHudUI();
-      }
-      applyDiveFrame(pDive, gGoalPos, gGoalLook, elapsed, dt, true);
-      hasDescentOverlay = pDive > 0.002 && pDive < 0.998;
+      const gGoal = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist);
+      renderRiseFrame(p, tr.startPos, tr.startLook, gGoal.pos, gGoal.look, elapsed, dt);
       if (p >= 1) {
         state.act = 'galaxy';
-        applyActAtmosphere('galaxy');
-        syncHudUI();
+        state.transitionTargetAct = null;
+        state.transition = null;
         setCameraFov(44);
         clearTransitionVeil();
-        state.transition = null;
+        applyActAtmosphere('galaxy');
+        syncHudUI();
       }
-      composer.render();
-      if (hasDescentOverlay) descentRig.renderOverlay(renderer);
       updateSpatialMarkers();
       return;
     }
@@ -1668,35 +1962,31 @@ function animate() {
     if (tr.kind === 'enterRoom') {
       renderWarmDoorFrame(p, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
-        applyActAtmosphere('room');
+        state.act = 'room';
+        state.focusedExhibit = null;
+        state.transitionTargetAct = null;
+        state.transition = null;
         setCameraFov(44);
         clearTransitionVeil();
-        state.transition = null;
+        applyActAtmosphere('room');
+        syncHudUI();
       }
       updateSpatialMarkers();
       return;
     }
 
     if (tr.kind === 'exitRoom') {
-      const exitTargetPose = getSunflowerCameraPose(0.28, 0, 0);
-      const pEnterRev = 1.0 - p;
-      if (pEnterRev < 0.52 && state.act !== 'sunflower') {
-        state.act = 'sunflower';
-        state.sunflowerWalk = 0.28;
-        state.targetSunflowerWalk = 0.28;
-        syncHudUI();
-      }
-      renderWarmDoorFrame(pEnterRev, exitTargetPose.pos, exitTargetPose.look, elapsed, dt);
+      renderExitRoomFrame(p, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
         state.act = 'sunflower';
-        state.sunflowerWalk = 0.28;
-        state.targetSunflowerWalk = 0.28;
+        state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
         sunflowerAct.setDoorOpen(0, true);
-        applyActAtmosphere('sunflower');
-        syncHudUI();
+        state.transitionTargetAct = null;
+        state.transition = null;
         setCameraFov(44);
         clearTransitionVeil();
-        state.transition = null;
+        applyActAtmosphere('sunflower');
+        syncHudUI();
       }
       updateSpatialMarkers();
       return;
@@ -1706,11 +1996,13 @@ function animate() {
       renderCrossJumpFrame(p, tr.sourceAct, tr.targetAct, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
         state.act = tr.targetAct;
-        applyActAtmosphere(tr.targetAct);
-        syncHudUI();
+        if (tr.targetAct !== 'room') state.focusedExhibit = null;
+        state.transitionTargetAct = null;
+        state.transition = null;
         setCameraFov(44);
         clearTransitionVeil();
-        state.transition = null;
+        applyActAtmosphere(tr.targetAct);
+        syncHudUI();
       }
       updateSpatialMarkers();
       return;
@@ -1779,6 +2071,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  transitionCompositor.setSize(w, h, dpr);
   descentRig.setAspect(w / Math.max(1, h));
 });
 
@@ -1826,6 +2119,8 @@ window.__qzPreviewDive = async (p) => {
   await ensureSunflowerCottageLoaded();
   state.previewDoorWipe = -1;
   state.previewCrossJump = -1;
+  state.previewRise = -1;
+  state.previewExitRoom = -1;
   state.previewDive = clamp(p, 0, 1);
   state.act = state.previewDive < 0.72 ? 'galaxy' : 'sunflower';
   syncHudUI();
@@ -1839,8 +2134,40 @@ window.__qzPreviewDoorWipe = async (p) => {
   await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
   state.previewDive = -1;
   state.previewCrossJump = -1;
+  state.previewRise = -1;
+  state.previewExitRoom = -1;
   state.previewDoorWipe = clamp(p, 0, 1);
-  state.act = state.previewDoorWipe < 0.52 ? 'sunflower' : 'room';
+  state.act = state.previewDoorWipe < 0.67 ? 'sunflower' : 'room';
+  syncHudUI();
+};
+window.__qzPreviewRise = async (p) => {
+  if (p < 0 || p === null || p === undefined) {
+    state.previewRise = -1;
+    await goAct(state.act, true);
+    return;
+  }
+  await ensureSunflowerCottageLoaded();
+  state.previewDive = -1;
+  state.previewDoorWipe = -1;
+  state.previewCrossJump = -1;
+  state.previewExitRoom = -1;
+  state.previewRise = clamp(p, 0, 1);
+  state.act = state.previewRise < 0.54 ? 'sunflower' : 'galaxy';
+  syncHudUI();
+};
+window.__qzPreviewExitRoom = async (p) => {
+  if (p < 0 || p === null || p === undefined) {
+    state.previewExitRoom = -1;
+    await goAct(state.act, true);
+    return;
+  }
+  await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
+  state.previewDive = -1;
+  state.previewDoorWipe = -1;
+  state.previewCrossJump = -1;
+  state.previewRise = -1;
+  state.previewExitRoom = clamp(p, 0, 1);
+  state.act = state.previewExitRoom < 0.47 ? 'room' : 'sunflower';
   syncHudUI();
 };
 window.__qzPreviewCrossJump = async (p, targetAct = 'room') => {
@@ -1853,10 +2180,12 @@ window.__qzPreviewCrossJump = async (p, targetAct = 'room') => {
   if (targetAct === 'room') await ensureRoomLoaded();
   state.previewDive = -1;
   state.previewDoorWipe = -1;
+  state.previewRise = -1;
+  state.previewExitRoom = -1;
   state.previewCrossTarget = targetAct || 'room';
   state.previewCrossJump = clamp(p, 0, 1);
   const srcAct = state.previewCrossTarget === 'room' ? 'galaxy' : 'room';
-  state.act = state.previewCrossJump < 0.22 ? srcAct : state.previewCrossTarget;
+  state.act = state.previewCrossJump < 0.45 ? srcAct : state.previewCrossTarget;
   syncHudUI();
 };
 window.__qzEnsureRoom = () => ensureRoomLoaded();

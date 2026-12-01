@@ -140,7 +140,7 @@ body[data-portal="skylight"] #aperture-vignette.is-portal {
 #matchcut-veil {
   position: fixed;
   inset: 0;
-  z-index: 25;
+  z-index: 4;
   pointer-events: none;
   opacity: var(--mc-flash, 0);
   background: radial-gradient(
@@ -2216,7 +2216,13 @@ body[data-act="sunflower"] #hud-topbar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.25s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.act-pill span {
+  white-space: nowrap;
 }
 
 .act-pill:hover {
@@ -2418,10 +2424,13 @@ body[data-act] .brand-titles {
     order: 3;
     width: 100%;
     justify-content: center;
+    flex-wrap: nowrap;
   }
 
   .act-pill {
     flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
     justify-content: center;
     padding: 6px 8px;
   }

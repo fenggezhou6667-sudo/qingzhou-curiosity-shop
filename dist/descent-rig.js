@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three/three.module.js';
 
 /**
- * Phase 3 Cinematic Transition Rig:
- * 1. Colossal Curved Planet Horizon + Atmospheric Terminator (`horizonGroup` in main scene).
- * 2. 3D Radial Interstellar Warp Streaks + Soft Arrival Corona + 20-Layer Volumetric Backlit Cloud Tunnel (`overlayScene`).
- * 3. Real Dual-Pass Doorway Frame-Wipe Composite (`createDoorPortalPass`).
+ * Phase 3B Cinematic Descent Rig (Scheme A):
+ * 1. High-Detail 6-Octave Domain-Warped Twilight Planet Horizon + Micro-Normal Relief + Cyclonic Clouds (`horizonGroup`).
+ * 2. 3D Radial Interstellar Warp Streaks + Translucent Additive Star Corona + 20-Layer Blue-Hour Volumetric Cloud Tunnel.
+ * (ZERO 100% opaque blindspots — seamless Dual-RT optical compositing lives in transition-compositor.js!)
  */
 export function createDescentRig(dpr = 1) {
   let seed = 88417;
@@ -21,16 +21,16 @@ export function createDescentRig(dpr = 1) {
   horizonGroup.visible = false;
 
   // 1A. Deep Orbital Starfield Arc above the Curved Planet
-  const orbStarCount = 1800;
+  const orbStarCount = 1900;
   const osPos = new Float32Array(orbStarCount * 3);
   const osCol = new Float32Array(orbStarCount * 3);
   const osSz = new Float32Array(orbStarCount);
   const osPh = new Float32Array(orbStarCount);
   const sColor = new THREE.Color();
-  const starTones = [0xcbe0ff, 0xfff5e4, 0xffd7a4, 0xd8d0ff];
+  const starTones = [0xc8e0ff, 0xfff5e4, 0xffd7a4, 0xd8d0ff];
   for (let i = 0; i < orbStarCount; i++) {
     const phi = rand() * Math.PI * 2;
-    const u = rand() * 1.4 - 0.35; // spread broadly over upper & mid sky dome
+    const u = rand() * 1.4 - 0.35;
     const len = Math.sqrt(Math.max(0.05, 1.0 - Math.min(0.95, u * u)));
     const r = 165 + rand() * 115;
     osPos[i * 3] = r * len * Math.cos(phi);
@@ -86,6 +86,7 @@ export function createDescentRig(dpr = 1) {
   horizonGroup.add(new THREE.Points(osGeo, osMat));
 
   // 1B. Colossal Curved Planet Limb (R = 54 at (0, -58.5, -24))
+  // Scheme A High-Detail: 6-octave FBM + 2-stage domain warping + micro-normal terrain relief + cloud shadows
   const HORIZON_POS = new THREE.Vector3(0, -58.5, -24);
   const HORIZON_R = 54.0;
   const sunDir = new THREE.Vector3(-0.62, 0.16, -0.77).normalize();
@@ -119,6 +120,7 @@ export function createDescentRig(dpr = 1) {
         p += dot(p, p.yzx + 33.33);
         return fract((p.x + p.y) * p.z);
       }
+
       float n3(vec3 p) {
         vec3 i = floor(p);
         vec3 f = fract(p);
@@ -131,76 +133,125 @@ export function createDescentRig(dpr = 1) {
           f.z
         );
       }
-      float fbm(vec3 p) {
+
+      float fbm6(vec3 p) {
         float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
+        float a = 0.50;
+        for (int i = 0; i < 6; i++) {
           v += a * n3(p);
-          p = p * 2.12 + vec3(1.4, -2.1, 0.8);
-          a *= 0.5;
+          p = p * 2.09 + vec3(1.7, -2.3, 1.1);
+          a *= 0.50;
         }
         return v;
+      }
+
+      float terrainHeight(vec3 p) {
+        vec3 q = p * 28.0 + vec3(0.4, -0.5, 1.3);
+        float w1 = fbm6(q * 0.68);
+        float w2 = fbm6(q * 1.35 + vec3(w1 * 1.3, -w1 * 1.0, 0.7));
+        float ridged = 1.0 - abs(n3(q * 4.2 + w2) * 2.0 - 1.0);
+        return fbm6(q + vec3(w1 * 0.70, w2 * 0.60, -w1 * 0.45)) * 0.76 + ridged * 0.24;
+      }
+
+      float cloudField(vec3 p, float t) {
+        vec3 drift = vec3(t * 0.012, t * 0.004, -t * 0.010);
+        vec3 baseP = p * 34.0 + drift;
+        vec3 warp1 = vec3(
+          fbm6(baseP * 0.75 + vec3(1.2, 0.0, 0.5)),
+          fbm6(baseP * 0.75 + vec3(0.0, 2.3, -1.1)),
+          fbm6(baseP * 0.75 + vec3(-1.8, 0.7, 1.9))
+        );
+        vec3 swirl = vec3(-warp1.z, warp1.y * 0.4, warp1.x) * 1.85;
+        return fbm6(baseP + swirl);
       }
 
       void main() {
         vec3 n = normalize(vNormalWorld);
         vec3 v = normalize(vViewDir);
         vec3 s = normalize(uSunDir);
-        float ndl = dot(n, s);
-        float day = smoothstep(-0.22, 0.42, ndl);
-        float twilight = exp(-pow((ndl + 0.06) * 4.4, 2.0));
 
-        // High-detail coastal continents, golden plateaus & deep sapphire twilight seas
-        float cont = fbm(vPosLocal * 10.5 + vec3(0.4, -0.5, 1.3));
-        float detail = fbm(vPosLocal * 26.0);
-        float isLand = smoothstep(0.49, 0.56, cont + (detail - 0.5) * 0.18);
+        // Micro-normal tangent perturbation for crisp mountain ridges catching dusk light
+        float hC = terrainHeight(vPosLocal);
+        vec3 refUp = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 tU = normalize(cross(refUp, n));
+        vec3 tV = normalize(cross(n, tU));
+        float eps = 0.0018;
+        float hU = terrainHeight(normalize(vPosLocal + tU * eps));
+        float hV = terrainHeight(normalize(vPosLocal + tV * eps));
+        float landMask = smoothstep(0.515, 0.545, hC);
+        float slopeStr = landMask * 2.15;
+        vec3 nRelief = normalize(n - (tU * ((hU - hC) / eps) + tV * ((hV - hC) / eps)) * 0.0075 * slopeStr);
 
-        vec3 oceanDeep = vec3(0.02, 0.05, 0.14);
-        vec3 oceanShallow = vec3(0.05, 0.16, 0.30);
-        vec3 oceanCol = mix(oceanDeep, oceanShallow, smoothstep(0.30, 0.49, cont));
+        float ndlSmooth = dot(n, s);
+        float ndlRelief = dot(nRelief, s);
+        float day = smoothstep(-0.22, 0.36, ndlSmooth);
+        float twilight = exp(-pow((ndlSmooth + 0.04) * 4.4, 2.0));
 
-        vec3 plainsGold = vec3(0.62, 0.42, 0.16);
-        vec3 meadowJade = vec3(0.14, 0.26, 0.18);
-        vec3 landCol = mix(meadowJade, plainsGold, smoothstep(0.50, 0.72, cont + detail * 0.22));
+        // Oceans: deep sapphire-indigo twilight sea with turquoise coastal shelves
+        vec3 oceanDeep = vec3(0.012, 0.036, 0.11);
+        vec3 oceanMid = vec3(0.022, 0.075, 0.18);
+        vec3 oceanShelf = vec3(0.042, 0.14, 0.25);
+        float oceanDepth = smoothstep(0.32, 0.515, hC);
+        vec3 oceanCol = mix(oceanDeep, oceanMid, smoothstep(0.0, 0.65, oceanDepth));
+        oceanCol = mix(oceanCol, oceanShelf, smoothstep(0.75, 1.0, oceanDepth));
 
-        vec3 surface = mix(oceanCol, landCol, isLand);
+        // Continents: deep jade-indigo valleys -> muted ochre plateaus -> warm sunlit ridges
+        float elev = smoothstep(0.515, 0.78, hC);
+        vec3 valleyJade = vec3(0.055, 0.135, 0.145);
+        vec3 plateauOchre = vec3(0.32, 0.22, 0.14);
+        vec3 ridgePeak = vec3(0.58, 0.42, 0.26);
+        vec3 landCol = mix(valleyJade, plateauOchre, smoothstep(0.08, 0.68, elev));
+        landCol = mix(landCol, ridgePeak, smoothstep(0.70, 1.0, elev));
 
-        // Crisp multi-scale swirling cloud bands across planet curvature
-        float cw = fbm(vPosLocal * 18.0 + vec3(uTime * 0.015, 0.0, -uTime * 0.01));
-        float cloudMask = smoothstep(0.52, 0.78, cw) * 0.62;
+        vec3 surface = mix(oceanCol, landCol, landMask);
 
-        // Ocean sun glint + rich sunset terminator glow
-        vec3 h = normalize(s + v);
-        float glint = pow(max(0.0, dot(n, h)), 36.0) * (1.0 - isLand) * smoothstep(-0.35, 0.4, ndl) * 0.36;
+        // Specular sea glint
+        float seaRipple = fbm6(vPosLocal * 95.0 + vec3(uTime * 0.02));
+        vec3 nSea = normalize(n + (tU * (seaRipple - 0.5) + tV * (seaRipple - 0.5)) * 0.055);
+        vec3 hVec = normalize(s + v);
+        float glint = pow(max(0.0, dot(nSea, hVec)), 64.0) * (1.0 - landMask) * smoothstep(-0.25, 0.45, ndlSmooth) * 0.44;
 
-        vec3 nightCol = surface * vec3(0.03, 0.05, 0.12);
-        vec3 dayCol = surface * (0.20 + 0.72 * day) + vec3(1.0, 0.80, 0.52) * glint;
+        // Swallowing shadow offset from upper cloud deck onto continents & seas
+        float cDensity = cloudField(vPosLocal, uTime);
+        float cShadowSample = cloudField(normalize(vPosLocal - s * 0.006), uTime);
+        float cMask = smoothstep(0.51, 0.77, cDensity) * 0.68;
+        float cShadow = smoothstep(0.52, 0.78, cShadowSample) * 0.48 * day;
+
+        vec3 nightCol = surface * vec3(0.04, 0.06, 0.15);
+        float reliefLit = clamp(0.16 + 0.84 * smoothstep(-0.16, 0.52, ndlRelief), 0.0, 1.0);
+        vec3 dayCol = surface * mix(1.0, reliefLit, landMask) * (0.20 + 0.78 * day) * (1.0 - cShadow) + vec3(1.0, 0.80, 0.52) * glint;
         vec3 col = mix(nightCol, dayCol, day);
 
-        vec3 cloudTint = mix(vec3(0.14, 0.12, 0.26), vec3(0.96, 0.68, 0.42), twilight * 0.80 + day * 0.28);
-        col = mix(col, cloudTint, cloudMask);
+        // Crisp twilight rose-apricot clouds over deep indigo night bellies
+        float cloudEdgeLit = smoothstep(0.44, 0.76, cDensity - cShadowSample * 0.16);
+        vec3 cloudNight = vec3(0.09, 0.11, 0.24);
+        vec3 cloudTwilight = mix(vec3(0.46, 0.24, 0.36), vec3(0.96, 0.70, 0.50), cloudEdgeLit * 0.75 + day * 0.35);
+        vec3 cloudTint = mix(cloudNight, cloudTwilight, clamp(day * 0.70 + twilight * 0.85, 0.0, 1.0));
+        col = mix(col, cloudTint, cMask);
 
-        // Golden-rose atmospheric terminator band & warm city/cottage embers on dark side
-        col += vec3(0.98, 0.48, 0.24) * twilight * 0.38;
-        float ember = smoothstep(0.86, 0.96, n3(vPosLocal * 56.0)) * isLand * (1.0 - day) * 0.55;
-        col += vec3(1.0, 0.78, 0.36) * ember;
+        // Sunset terminator glow + sparing warm hearth-light clusters in coastal valleys on dark side
+        col += vec3(0.92, 0.46, 0.30) * twilight * 0.28;
+        float cityMask = smoothstep(0.515, 0.58, hC) * (1.0 - smoothstep(0.58, 0.65, hC));
+        float hearthNoise = n3(vPosLocal * 110.0) * n3(vPosLocal * 240.0);
+        float ember = smoothstep(0.64, 0.80, hearthNoise) * cityMask * (1.0 - day) * (1.0 - cMask * 0.75) * 0.65;
+        col += vec3(1.0, 0.76, 0.36) * ember;
 
-        // Smooth Rayleigh-Mie horizon limb scatter
+        // Smooth Rayleigh-Mie horizon limb scatter (deep twilight cobalt -> sunset rose-gold)
         float ndv = max(0.0, dot(n, v));
-        float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.6);
-        vec3 limbCol = mix(vec3(0.28, 0.58, 1.0), vec3(1.0, 0.64, 0.34), twilight * 0.84);
-        col += limbCol * fresnel * (0.55 + twilight * 0.42);
+        float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.4);
+        vec3 limbCol = mix(vec3(0.24, 0.52, 0.96), vec3(1.0, 0.60, 0.38), twilight * 0.82);
+        col += limbCol * fresnel * (0.52 + twilight * 0.46);
 
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
     `
   });
-  const horizonPlanet = new THREE.Mesh(new THREE.SphereGeometry(HORIZON_R, 72, 48), horizonSurfaceMat);
+  const horizonPlanet = new THREE.Mesh(new THREE.SphereGeometry(HORIZON_R, 96, 64), horizonSurfaceMat);
   horizonPlanet.position.copy(HORIZON_POS);
   horizonGroup.add(horizonPlanet);
 
-  // Soft outer atmospheric limb halo tapering smoothly both inward and outward (no hard shell crease!)
+  // Soft outer atmospheric limb halo tapering smoothly both inward and outward
   const outerHaloMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -225,35 +276,43 @@ export function createDescentRig(dpr = 1) {
         vec3 n = normalize(vNormalWorld);
         vec3 v = normalize(vViewDir);
         float c = clamp(dot(-n, v), 0.0, 1.0);
-        // Zero at extreme outer boundary (c -> 0), rising smoothly toward horizon limb
         float rim = smoothstep(0.02, 0.30, c) * exp(-c * 2.2);
         float ndl = dot(n, normalize(uSunDir));
         float sunset = exp(-pow((ndl + 0.06) * 3.6, 2.0));
-        vec3 atmo = mix(vec3(0.24, 0.54, 1.0), vec3(1.0, 0.62, 0.34), sunset * 0.76);
-        gl_FragColor = vec4(atmo, rim * 0.58);
+        vec3 atmo = mix(vec3(0.22, 0.48, 0.96), vec3(1.0, 0.58, 0.36), sunset * 0.78);
+        gl_FragColor = vec4(atmo, rim * 0.56);
         #include <colorspace_fragment>
       }
     `
   });
-  const outerHalo = new THREE.Mesh(new THREE.SphereGeometry(56.6, 64, 42), outerHaloMat);
+  const outerHalo = new THREE.Mesh(new THREE.SphereGeometry(56.8, 80, 52), outerHaloMat);
   outerHalo.position.copy(HORIZON_POS);
   horizonGroup.add(outerHalo);
 
   // =========================================================================
-  // 2. OVERLAY SCENE + FULLSCREEN OPAQUE BLINDSPOT PASS
+  // 2. OVERLAY SCENE (Warp Streaks + Volumetric Clouds) & TRANSLUCENT STAR CORONA
   // =========================================================================
   const overlayScene = new THREE.Scene();
   const overlayCam = new THREE.PerspectiveCamera(44, 1.6, 0.1, 220);
 
-  const blindspotScene = new THREE.Scene();
-  const blindspotCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const coronaScene = new THREE.Scene();
+  const coronaCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   // 2A. 420 Radial 3D Interstellar Warp Streaks (LineSegments streaming -Z -> +Z)
   const streakCount = 420;
   const stPos = new Float32Array(streakCount * 6);
   const stCol = new Float32Array(streakCount * 6);
-  const stData = new Float32Array(streakCount * 4); // seed, speed, isTail (0/1), len
+  const stData = new Float32Array(streakCount * 4);
   const warpColors = [0xdbeaff, 0xfff4dd, 0xa8ccff, 0xffd28c];
+  function stColor(hex, lum, idx) {
+    sColor.setHex(hex);
+    for (let v = 0; v < 2; v++) {
+      const fade = v === 0 ? 1.0 : 0.18;
+      stCol[idx * 6 + v * 3] = sColor.r * lum * fade;
+      stCol[idx * 6 + v * 3 + 1] = sColor.g * lum * fade;
+      stCol[idx * 6 + v * 3 + 2] = sColor.b * lum * fade;
+    }
+  }
   for (let i = 0; i < streakCount; i++) {
     const ang = rand() * Math.PI * 2;
     const rad = 1.4 + Math.pow(rand(), 0.72) * 14.2;
@@ -262,23 +321,13 @@ export function createDescentRig(dpr = 1) {
     const sz = -rand() * 140;
     const sLen = 2.6 + rand() * 5.8;
     const sSeed = rand();
-    const sSpd = 0.7 + rand() * 0.85;
     stColor(warpColors[i % warpColors.length], 0.55 + rand() * 0.45, i);
     for (let v = 0; v < 2; v++) {
       stPos[i * 6 + v * 3] = sx;
       stPos[i * 6 + v * 3 + 1] = sy;
       stPos[i * 6 + v * 3 + 2] = sz;
       stData[i * 4 + v * 2] = sSeed;
-      stData[i * 4 + v * 2 + 1] = v === 0 ? 0.0 : sLen; // tail offset encoded directly per endpoint
-    }
-  }
-  function stColor(hex, lum, idx) {
-    sColor.setHex(hex);
-    for (let v = 0; v < 2; v++) {
-      const fade = v === 0 ? 1.0 : 0.18;
-      stCol[idx * 6 + v * 3] = sColor.r * lum * fade;
-      stCol[idx * 6 + v * 3 + 1] = sColor.g * lum * fade;
-      stCol[idx * 6 + v * 3 + 2] = sColor.b * lum * fade;
+      stData[i * 4 + v * 2 + 1] = v === 0 ? 0.0 : sLen;
     }
   }
   const stPhase = new Float32Array(streakCount * 2);
@@ -319,9 +368,7 @@ export function createDescentRig(dpr = 1) {
         vColor = color;
         vec3 p = position;
         float span = 146.0;
-        float zHead = -mod(uFlow * span * aSpeed + aPhase * span, span) + 6.0;
-        // Reverse travel: stream from deep -Z forward past +Z camera
-        zHead = mod(uFlow * span * aSpeed + aPhase * span, span) - 140.0;
+        float zHead = mod(uFlow * span * aSpeed + aPhase * span, span) - 140.0;
         float tailShift = -aTail * (0.25 + uStretch * 3.4);
         p.z = zHead + tailShift;
         float edge = smoothstep(-140.0, -95.0, zHead) * smoothstep(6.0, -6.0, zHead);
@@ -345,62 +392,17 @@ export function createDescentRig(dpr = 1) {
   warpLines.visible = false;
   overlayScene.add(warpLines);
 
-  // 2B. Full-Screen 100% Opaque Star-Core Overexposure Flash (bridges Galaxy -> Orbital Horizon at p=0.34)
-  const starFlashMat = new THREE.ShaderMaterial({
+  // 2B. Subtle Translucent Champagne Star Corona (Additive, max alpha <= 0.42, NEVER blocks frame!)
+  const starCoronaMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    toneMapped: true,
-    uniforms: { uFlash: { value: 0 }, uAspect: { value: 1.6 } },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uFlash;
-      uniform float uAspect;
-      varying vec2 vUv;
-      void main() {
-        float fl = clamp(uFlash, 0.0, 1.0);
-        if (fl <= 0.002) discard;
-
-        vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-        float d = length(p);
-        float rFront = -0.35 + fl * 2.05;
-        float iris = smoothstep(rFront + 0.36, rFront - 0.52, d);
-        float core = exp(-d * d * mix(18.0, 1.8, fl));
-        float solid = max(iris, smoothstep(0.84, 0.995, fl));
-        float alpha = clamp(mix(core * fl * 0.92, 1.0, solid), 0.0, 1.0);
-        if (alpha <= 0.002) discard;
-
-        vec3 coreCol = vec3(1.38, 1.26, 1.04); // warm champagne-ivory incandescent starlight
-        vec3 rimCol = mix(vec3(0.68, 0.82, 1.02), vec3(1.18, 1.06, 0.88), smoothstep(0.45, 0.98, fl));
-        vec3 col = mix(rimCol, coreCol, clamp(core * 1.15 + smoothstep(0.65, 1.0, fl) * 0.5, 0.0, 1.0));
-
-        gl_FragColor = vec4(col, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  });
-  const starFlashQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), starFlashMat);
-  starFlashQuad.visible = false;
-  blindspotScene.add(starFlashQuad);
-
-  // 2B-2. Full-Screen 100% Opaque Twilight Purple-Gold Cloud Blindspot (bridges Horizon -> Meadow at p=0.72)
-  const cloudBlindspotMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
+    blending: THREE.AdditiveBlending,
     toneMapped: true,
     uniforms: {
-      uMist: { value: 0 },
-      uPart: { value: 0 },
-      uTime: { value: 0 },
-      uAspect: { value: 1.6 }
+      uGlow: { value: 0 },
+      uAspect: { value: 1.6 },
+      uCenter: { value: new THREE.Vector2(0.5, 0.5) }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -410,72 +412,35 @@ export function createDescentRig(dpr = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uMist;
-      uniform float uPart;
-      uniform float uTime;
+      uniform float uGlow;
       uniform float uAspect;
+      uniform vec2 uCenter;
       varying vec2 vUv;
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-      float n2(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.52;
-        for (int i = 0; i < 3; i++) {
-          v += a * n2(p);
-          p = p * 2.08 + vec2(1.9, -1.4);
-          a *= 0.5;
-        }
-        return v;
-      }
-
       void main() {
-        float m = clamp(uMist, 0.0, 1.0);
-        if (m <= 0.002) discard;
+        float g = clamp(uGlow, 0.0, 1.0);
+        if (g <= 0.002) discard;
 
-        vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+        vec2 p = (vUv - uCenter) * vec2(uAspect, 1.0);
         float d = length(p);
-        float f = fbm(p * 2.4 + vec2(uTime * 0.04, -uPart * 0.35));
-
-        float partRadius = uPart * 1.18;
-        float holeMask = uPart <= 0.001
-          ? 1.0
-          : smoothstep(partRadius - 0.28, partRadius + 0.16, d + (f - 0.5) * 0.26);
-        float alpha = clamp(m * holeMask, 0.0, 1.0);
+        float core = exp(-d * d * mix(16.0, 4.8, g));
+        float halo = exp(-d * d * 2.2) * 0.55;
+        float rays = (exp(-abs(p.x) * 32.0) * exp(-abs(p.y) * 5.0)
+                    + exp(-abs(p.y) * 32.0) * exp(-abs(p.x) * 5.0)) * 0.22;
+        float alpha = clamp((core * 0.65 + halo * 0.35 + rays) * g * 0.20, 0.0, 0.20);
         if (alpha <= 0.002) discard;
 
-        // Twilight purple-rose to sunlit apricot-gold matching 3D clouds 1:1
-        float sunCore = clamp(1.0 - d * 0.85, 0.0, 1.0);
-        vec3 edgeViolet = vec3(0.24, 0.16, 0.36);
-        vec3 midRose = vec3(0.54, 0.28, 0.42);
-        vec3 warmGold = vec3(1.04, 0.74, 0.48);
-        vec3 col = mix(edgeViolet, midRose, clamp(f * 1.1 + sunCore * 0.35, 0.0, 1.0));
-        col = mix(col, warmGold, smoothstep(0.32, 0.88, f * 0.65 + sunCore * 0.55));
-
+        vec3 col = mix(vec3(0.82, 0.74, 0.98), vec3(1.08, 0.94, 0.70), clamp(core + halo, 0.0, 1.0));
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `
   });
-  const cloudBlindspotQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloudBlindspotMat);
-  cloudBlindspotQuad.visible = false;
-  blindspotScene.add(cloudBlindspotQuad);
+  const starCoronaQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), starCoronaMat);
+  starCoronaQuad.visible = false;
+  coronaScene.add(starCoronaQuad);
 
-  // 2C. 20-Layer 3D Volumetric Backlit Cloud Tunnel (True Multi-Plane Perspective Parallax!)
+  // 2C. 20-Layer 3D Volumetric Backlit Blue-Hour Cloud Tunnel (True Perspective Parallax!)
   const cloudGroup = new THREE.Group();
   cloudGroup.visible = false;
   overlayScene.add(cloudGroup);
@@ -527,40 +492,39 @@ export function createDescentRig(dpr = 1) {
       vec2 uv = centered * (4.8 + uLayerT * 1.4) + vec2(uSeed * 3.1 + uTime * 0.035, uSeed * 1.7);
       float f = fbm(uv) * 0.72 + fbm(uv * 2.4 - vec2(uTime * 0.04, 0.0)) * 0.28;
 
-      // Hard box-edge safeguard so rotated quad corners NEVER clip visibly regardless of negative FBM displacement!
       float boxClamp = smoothstep(0.49, 0.34, max(abs(centered.x), abs(centered.y)));
       float radial = length(centered * vec2(1.05, 1.0)) + (0.48 - f) * 0.38;
-      float outerMask = smoothstep(0.45, 0.14, radial) * boxClamp;
+      float outerMask = smoothstep(0.46, 0.14, radial) * boxClamp;
       if (outerMask <= 0.002) discard;
 
-      // High-contrast backlit cumulus rim vs shadowed indigo belly
       float sunBias = clamp(0.55 - centered.x * 0.70 + centered.y * 0.70, 0.0, 1.0);
       float rim = fbm(uv + vec2(-0.14, 0.12));
       float litEdge = clamp((f - rim) * 8.2 + 0.36 + sunBias * 0.45, 0.0, 1.0);
 
-      // Part center opening gracefully once descending below mid-cloud deck
+      // Part center opening cleanly once descending into the meadow
       float holeMask = uHole <= 0.001
         ? 1.0
-        : smoothstep(uHole - 0.08, uHole + 0.12, radial);
+        : smoothstep(uHole - 0.10, uHole + 0.12, radial);
 
       float density = smoothstep(0.32, 0.56, f) * outerMask * holeMask;
       if (density <= 0.005) discard;
 
-      // Rich twilight palette: Dusk Indigo-Plum bellies -> Early Apricot & Molten Sunset-Gold crests
-      vec3 shadUpper = vec3(0.08, 0.13, 0.32);
-      vec3 shadMid   = vec3(0.28, 0.13, 0.32);
-      vec3 shadLow   = vec3(0.52, 0.24, 0.22);
-      vec3 shadowCol = mix(shadUpper, shadMid, smoothstep(0.0, 0.42, uLayerT));
-      shadowCol = mix(shadowCol, shadLow, smoothstep(0.42, 0.88, uLayerT));
+      // Harmonized Blue-Hour Twilight Palette:
+      // Deep indigo-violet bellies -> dusky plum-rose midtones -> warm apricot-gold rim highlights
+      vec3 shadUpper = vec3(0.06, 0.09, 0.25);
+      vec3 shadMid   = vec3(0.20, 0.12, 0.30);
+      vec3 shadLow   = vec3(0.36, 0.19, 0.28);
+      vec3 shadowCol = mix(shadUpper, shadMid, smoothstep(0.0, 0.45, uLayerT));
+      shadowCol = mix(shadowCol, shadLow, smoothstep(0.45, 0.90, uLayerT));
 
-      vec3 rimUpper = vec3(0.84, 0.90, 1.00);
-      vec3 rimMid   = vec3(1.00, 0.66, 0.34);
-      vec3 rimLow   = vec3(1.00, 0.90, 0.58);
-      vec3 highlightCol = mix(rimUpper, rimMid, smoothstep(0.0, 0.36, uLayerT));
-      highlightCol = mix(highlightCol, rimLow, smoothstep(0.40, 0.85, uLayerT));
+      vec3 rimUpper = vec3(0.76, 0.84, 0.98);
+      vec3 rimMid   = vec3(0.94, 0.62, 0.46);
+      vec3 rimLow   = vec3(1.00, 0.80, 0.52);
+      vec3 highlightCol = mix(rimUpper, rimMid, smoothstep(0.0, 0.38, uLayerT));
+      highlightCol = mix(highlightCol, rimLow, smoothstep(0.40, 0.86, uLayerT));
 
-      vec3 col = mix(shadowCol, highlightCol, smoothstep(0.16, 0.72, litEdge));
-      gl_FragColor = vec4(col, clamp(density * uOpacity, 0.0, 0.96));
+      vec3 col = mix(shadowCol, highlightCol, smoothstep(0.16, 0.74, litEdge));
+      gl_FragColor = vec4(col, clamp(density * uOpacity, 0.0, 0.52));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -600,8 +564,7 @@ export function createDescentRig(dpr = 1) {
     const a = Math.max(0.25, aspect);
     overlayCam.aspect = a;
     overlayCam.updateProjectionMatrix();
-    starFlashMat.uniforms.uAspect.value = a;
-    cloudBlindspotMat.uniforms.uAspect.value = a;
+    starCoronaMat.uniforms.uAspect.value = a;
   }
 
   function smoothstep(e0, e1, x) {
@@ -609,7 +572,7 @@ export function createDescentRig(dpr = 1) {
     return t * t * (3 - 2 * t);
   }
 
-  function update(diveP, elapsed, mainCam, isRise = false) {
+  function update(diveP, elapsed, mainCam, isRise = false, starCenter = null) {
     osMat.uniforms.uTime.value = elapsed;
     horizonSurfaceMat.uniforms.uTime.value = elapsed;
 
@@ -617,90 +580,77 @@ export function createDescentRig(dpr = 1) {
       overlayCam.fov = mainCam.fov;
       overlayCam.aspect = mainCam.aspect;
       overlayCam.updateProjectionMatrix();
-      starFlashMat.uniforms.uAspect.value = mainCam.aspect;
-      cloudBlindspotMat.uniforms.uAspect.value = mainCam.aspect;
+      starCoronaMat.uniforms.uAspect.value = mainCam.aspect;
     }
 
-    // Interstellar Warp Streaks accelerate continuously up to the star-core pierce at p ~ 0.34
-    const warpRamp = Math.pow(smoothstep(0.02, 0.30, diveP), 1.35);
-    const warpOut = 1.0 - smoothstep(0.32, 0.40, diveP);
+    // Interstellar Warp Streaks accelerate into star-bridge around p ~ 0.32
+    const warpRamp = Math.pow(smoothstep(0.02, 0.26, diveP), 1.35);
+    const warpOut = 1.0 - smoothstep(0.32, 0.42, diveP);
     const warpEnv = warpRamp * warpOut;
     warpLines.visible = warpEnv > 0.005;
     if (warpLines.visible) {
       const flowDir = isRise ? 1.0 - diveP : diveP;
       warpMat.uniforms.uFlow.value = flowDir * 1.75 + elapsed * 0.08;
       warpMat.uniforms.uStretch.value = warpEnv;
-      warpMat.uniforms.uOpacity.value = warpEnv * 0.92;
+      warpMat.uniforms.uOpacity.value = warpEnv * 0.90;
     }
 
-    // 100% Opaque Star-Core Flash Blindspot plateau across [0.325, 0.355] (hides Galaxy <-> Horizon swap at 0.34)
-    let starFlash = 0;
-    if (diveP > 0.23 && diveP < 0.44) {
-      if (diveP < 0.325) starFlash = smoothstep(0.24, 0.325, diveP);
-      else if (diveP <= 0.355) starFlash = 1.0;
-      else starFlash = 1.0 - smoothstep(0.355, 0.43, diveP);
+    // Delicate translucent champagne star corona peaking briefly around p = 0.32 (NEVER opaque!)
+    let coronaGlow = 0;
+    if (diveP > 0.19 && diveP < 0.44) {
+      coronaGlow = Math.sin(clamp01((diveP - 0.19) / 0.25) * Math.PI);
     }
-    starFlashQuad.visible = starFlash > 0.004;
-    if (starFlashQuad.visible) {
-      starFlashMat.uniforms.uFlash.value = starFlash;
-    }
-
-    // 100% Opaque Purple-Gold Cloud Blindspot plateau across [0.695, 0.745] (hides Horizon <-> Sunflower swap at 0.72)
-    let mistAlpha = 0;
-    let mistPart = 0;
-    if (diveP > 0.61 && diveP < 0.86) {
-      if (diveP < 0.695) {
-        mistAlpha = smoothstep(0.62, 0.695, diveP);
-      } else if (diveP <= 0.745) {
-        mistAlpha = 1.0;
+    starCoronaQuad.visible = coronaGlow > 0.005;
+    if (starCoronaQuad.visible) {
+      starCoronaMat.uniforms.uGlow.value = coronaGlow;
+      if (starCenter) {
+        starCoronaMat.uniforms.uCenter.value.set(starCenter.x, starCenter.y);
       } else {
-        mistPart = smoothstep(0.745, 0.85, diveP);
-        mistAlpha = 1.0 - smoothstep(0.755, 0.85, diveP);
+        starCoronaMat.uniforms.uCenter.value.set(0.5, 0.5);
       }
     }
-    cloudBlindspotQuad.visible = mistAlpha > 0.004;
-    if (cloudBlindspotQuad.visible) {
-      cloudBlindspotMat.uniforms.uMist.value = mistAlpha;
-      cloudBlindspotMat.uniforms.uPart.value = mistPart;
-      cloudBlindspotMat.uniforms.uTime.value = elapsed;
-    }
 
-    // 20-Layer 3D Cloud Tunnel (active p in [0.54, 0.97], parting around meadow after 0.745)
-    const cloudMaster = smoothstep(0.54, 0.62, diveP) * (1.0 - smoothstep(0.89, 0.97, diveP));
+    // 20-Layer 3D Volumetric Cloud Tunnel (active p in [0.54, 0.93], parting early across [0.64, 0.90])
+    const cloudMaster = smoothstep(0.54, 0.63, diveP) * (1.0 - smoothstep(0.82, 0.93, diveP));
     cloudGroup.visible = cloudMaster > 0.005;
     if (cloudGroup.visible) {
-      const norm = Math.max(0, Math.min(1, (diveP - 0.55) / 0.38));
-      const hole = smoothstep(0.745, 0.91, diveP) * 0.36;
-      const centerVeilBoost = Math.exp(-Math.pow((diveP - 0.72) / 0.06, 2.0));
+      const norm = Math.max(0, Math.min(1, (diveP - 0.54) / 0.39));
+      const hole = smoothstep(0.60, 0.88, diveP) * 0.64;
+      const centerBoost = Math.exp(-Math.pow((diveP - 0.69) / 0.06, 2.0));
       for (const layer of cloudLayers) {
         const z = -4.0 - layer.t * 32.0 + norm * 32.0;
         const depthFade = smoothstep(1.2, -3.2, z) * smoothstep(-38.0, -22.0, z);
-        const layerOp = Math.min(0.92, cloudMaster * depthFade * (0.72 + centerVeilBoost * 0.24));
+        const layerOp = Math.min(0.46, cloudMaster * depthFade * (0.36 + centerBoost * 0.14));
         layer.mesh.visible = layerOp > 0.006;
         if (!layer.mesh.visible) continue;
-        const lateralPart = smoothstep(0.75, 0.94, diveP) * (0.28 + layer.t * 0.38);
+        const lateralPart = smoothstep(0.64, 0.91, diveP) * (0.48 + layer.t * 0.54);
         layer.mesh.position.set(layer.ox * (1.0 + lateralPart), layer.oy * (1.0 + lateralPart * 0.55), z);
         layer.mat.uniforms.uTime.value = elapsed;
         layer.mat.uniforms.uOpacity.value = layerOp;
-        layer.mat.uniforms.uHole.value = hole * (0.35 + 0.65 * layer.t);
+        layer.mat.uniforms.uHole.value = hole * (0.45 + 0.55 * layer.t);
       }
     }
   }
 
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
   function renderOverlay(renderer) {
     const hasPersp = warpLines.visible || cloudGroup.visible;
-    const hasBlind = starFlashQuad.visible || cloudBlindspotQuad.visible;
-    if (!hasPersp && !hasBlind) return;
+    const hasCorona = starCoronaQuad.visible;
+    if (!hasPersp && !hasCorona) return;
+    const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
     if (hasPersp) {
       renderer.clearDepth();
       renderer.render(overlayScene, overlayCam);
     }
-    if (hasBlind) {
+    if (hasCorona) {
       renderer.clearDepth();
-      renderer.render(blindspotScene, blindspotCam);
+      renderer.render(coronaScene, coronaCam);
     }
-    renderer.autoClear = true;
+    renderer.autoClear = prevAuto;
   }
 
   return {
