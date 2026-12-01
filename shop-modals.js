@@ -487,14 +487,14 @@ export function createShopModals(ctx) {
     eyebrow.textContent = ex.eyebrow;
     title.textContent = ex.title;
 
-    const deckKey = `${ex.id}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}`;
+    const deckKey = `${ex.id}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}|${state.atlasDrawerOpen ? 1 : 0}|${state.riverWishesOpen ? 1 : 0}`;
     if (!force && deckKey === lastDeckKey) return;
     lastDeckKey = deckKey;
 
     if (ex.id === 'photo') {
       const works = archive().works || [];
       body.innerHTML = `
-        <p class="deck-lead">暖光灯箱已滑出底片匣。可拖拽端详复古相机与胶片灯台，或点击下方任意作品直入全屏暗房高清观片台（支持 1.8× 细节拖拽）。</p>
+        <p class="deck-lead">灯箱已滑出底片匣，点选作品进入全屏暗房高清观片台。</p>
         <div class="work-grid">
           ${works.map((w) => `
             <button type="button" class="work-card${w.slug === state.selectedWorkSlug ? ' is-active' : ''}" data-open-work="${esc(w.slug)}">
@@ -507,7 +507,7 @@ export function createShopModals(ctx) {
           `).join('')}
         </div>
         <div class="deck-actions">
-          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-darkroom-now">开启高清暗房看片台 ↗</button>
+          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-darkroom-now">开启暗房观片台 ↗</button>
         </div>
       `;
       body.querySelectorAll('[data-open-work]').forEach((btn) => {
@@ -526,7 +526,7 @@ export function createShopModals(ctx) {
       const sealed = !!getSealsMap()[cur?.slug];
       const excerpt = (cur?.body?.[0] || '').split('\n').slice(0, 4).join('\n');
       body.innerHTML = `
-        <p class="deck-lead">桌面拱页宣纸随所选诗篇实时重绘竖排墨迹。点击「加盖朱砂印」可看桌旁寿山石印章抬起落印。</p>
+        <p class="deck-lead">宣纸随所选诗篇实时重绘竖排墨迹，可抬起寿山石印落印。</p>
         <select class="poem-select" id="deck-poem-select" aria-label="切换《墨盐》三十首诗篇">
           ${notes.map((p) => `<option value="${esc(p.slug)}"${p.slug === cur?.slug ? ' selected' : ''}>${esc(p.id)} · ${esc(p.title)}${p.place ? `（${esc(p.place)}）` : ''}</option>`).join('')}
         </select>
@@ -538,8 +538,8 @@ export function createShopModals(ctx) {
           <pre class="poem-preview-lines">${esc(excerpt)}</pre>
         </div>
         <div class="deck-actions">
-          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-poem-book">展开全本与朱砂眉批 ↗</button>
-          <button type="button" class="hud-btn" id="btn-toggle-seal">${sealed ? '已盖「清舟」朱印 ✓' : '抬印加盖朱砂印'}</button>
+          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-poem-book">全本与眉批 ↗</button>
+          <button type="button" class="hud-btn" id="btn-toggle-seal">${sealed ? '已盖「清舟」朱印 ✓' : '加盖朱砂印'}</button>
         </div>
       `;
       body.querySelector('#deck-poem-select')?.addEventListener('change', (e) => {
@@ -565,13 +565,13 @@ export function createShopModals(ctx) {
       const curLab = labs.find((l) => l.slug === state.selectedLabSlug) || labs[0];
       const curSample = HERBARIUM_SAMPLES[state.selectedSampleIdx] || HERBARIUM_SAMPLES[0];
       body.innerHTML = `
-        <p class="deck-lead">月下玻璃标本匣已自动掀开 42°。切换标本切片可看对应玻片轻轻浮起，点击下方展开蓝晒原理图与完整实验档案。</p>
+        <p class="deck-lead">标本匣盖已掀开 42°，切换切片可观玻片轻浮与蓝晒记录。</p>
         <div class="pill-row">
           ${labs.map((l) => `
             <button type="button" class="chip-btn${l.slug === curLab?.slug ? ' is-active' : ''}" data-lab-slug="${esc(l.slug)}">${esc(l.id)} ${esc(l.title)}</button>
           `).join('')}
         </div>
-        <div class="pill-row" style="margin-top:8px;">
+        <div class="pill-row">
           ${HERBARIUM_SAMPLES.map((s, idx) => `
             <button type="button" class="chip-btn${idx === state.selectedSampleIdx ? ' is-active' : ''}" data-sample-idx="${idx}">${esc(s.tag)}</button>
           `).join('')}
@@ -583,7 +583,7 @@ export function createShopModals(ctx) {
           <div class="sample-verse">「${esc(curSample.verse)}」</div>
         </div>
         <div class="deck-actions">
-          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-lab-dossier">展开蓝晒原理图与档案 ↗</button>
+          <button type="button" class="hud-btn hud-btn-primary" id="btn-open-lab-dossier">蓝晒原理图与档案 ↗</button>
         </div>
       `;
       body.querySelectorAll('[data-lab-slug]').forEach((btn) => {
@@ -610,13 +610,9 @@ export function createShopModals(ctx) {
       const city = PLACES_22.find((p) => p.name === state.selectedCityName) || PLACES_22[15];
       const mem = CITY_MEMORIES[city.name] || { hydro: '', desc: '' };
       const shownPlaces = activeRegion === 'all' ? PLACES_22 : PLACES_22.filter((p) => p.group === activeRegion);
+      const drawerOpen = Boolean(state.atlasDrawerOpen);
       body.innerHTML = `
-        <p class="deck-lead">中央八角木座上的宋元青绿山河沙盘支持 <strong>360° 自由拖拽与缩放</strong>。廿二城之间以淡淡金色光流相连，切换大区或点击城标可聚焦查看。</p>
-        <div class="region-tabs" role="tablist" aria-label="大区筛选">
-          ${regionList.map((r) => `
-            <button type="button" class="chip-btn region-tab${r === activeRegion ? ' is-active' : ''}" data-region="${esc(r)}" role="tab" aria-selected="${r === activeRegion}">${r === 'all' ? '全部廿二城' : esc(r)}</button>
-          `).join('')}
-        </div>
+        <p class="deck-lead">宋元青绿沙盘支持 <strong>360° 拖拽端详</strong>，点选山河城标可逐城寻迹。</p>
         <div class="city-card">
           <div class="city-head">
             <strong>${esc(city.name)}</strong>
@@ -625,12 +621,30 @@ export function createShopModals(ctx) {
           <div class="city-hydro">${esc(mem.hydro)}</div>
           <p class="city-desc">${esc(mem.desc)}</p>
         </div>
-        <div class="city-pills">
-          ${shownPlaces.map((p) => `
-            <button type="button" class="chip-btn${p.name === city.name ? ' is-active' : ''}" data-city="${esc(p.name)}">${esc(p.name)}</button>
-          `).join('')}
+        <div class="deck-drawer${drawerOpen ? ' is-open' : ''}">
+          <button type="button" class="deck-drawer-toggle" id="btn-atlas-drawer" aria-expanded="${drawerOpen}">
+            <span>${drawerOpen ? '收起廿二城名录' : `展开廿二城名录（${shownPlaces.length} 城）`}</span>
+            <span class="drawer-caret" aria-hidden="true">${drawerOpen ? '▴' : '▾'}</span>
+          </button>
+          <div class="deck-drawer-body" ${drawerOpen ? '' : 'hidden'}>
+            <div class="region-tabs" role="tablist" aria-label="大区筛选">
+              ${regionList.map((r) => `
+                <button type="button" class="chip-btn region-tab${r === activeRegion ? ' is-active' : ''}" data-region="${esc(r)}" role="tab" aria-selected="${r === activeRegion}">${r === 'all' ? '全部' : esc(r)}</button>
+              `).join('')}
+            </div>
+            <div class="city-pills">
+              ${shownPlaces.map((p) => `
+                <button type="button" class="chip-btn${p.name === city.name ? ' is-active' : ''}" data-city="${esc(p.name)}">${esc(p.name)}</button>
+              `).join('')}
+            </div>
+          </div>
         </div>
       `;
+      body.querySelector('#btn-atlas-drawer')?.addEventListener('click', () => {
+        state.atlasDrawerOpen = !state.atlasDrawerOpen;
+        playWoodTapSound();
+        renderExhibitDeck(true);
+      });
       body.querySelectorAll('[data-region]').forEach((btn) => {
         btn.addEventListener('click', () => {
           playWoodTapSound();
@@ -648,24 +662,38 @@ export function createShopModals(ctx) {
 
     if (ex.id === 'river') {
       const wishes = getRiverWishes();
+      const drawerOpen = Boolean(state.riverWishesOpen);
       body.innerHTML = `
-        <p class="deck-lead">临窗黄铜玻璃景箱里藏着一条永夜不熄的江南水乡。写下一句寄语，一盏新的暖光河灯会立刻顺着玻璃箱里的微缩运河缓缓漂出。</p>
+        <p class="deck-lead">写下一句寄语，一盏暖光河灯会即刻顺着微缩运河缓缓漂出。</p>
         <form id="river-wish-form" class="wish-form">
-          <input type="text" id="river-wish-input" maxlength="96" placeholder="写下一句寄语，放出一盏微缩河灯…" aria-label="河灯寄语" />
+          <input type="text" id="river-wish-input" maxlength="96" placeholder="写下河灯寄语…" aria-label="河灯寄语" />
           <button type="submit" class="hud-btn hud-btn-primary">放灯 ✨</button>
         </form>
-        <div class="wish-list">
-          ${wishes.slice(0, 6).map((w) => `
-            <div class="wish-item">
-              <span class="wish-stamp">${esc(w.stamp || '🏮')}</span>
-              <div class="wish-text">
-                <p>${esc(w.text)}</p>
-                <span>${esc(w.date || '')}</span>
-              </div>
+        <div class="deck-drawer${drawerOpen ? ' is-open' : ''}">
+          <button type="button" class="deck-drawer-toggle" id="btn-river-wishes-drawer" aria-expanded="${drawerOpen}">
+            <span>${drawerOpen ? '收起河灯寄语' : `过往河灯寄语（${wishes.length} 盏）`}</span>
+            <span class="drawer-caret" aria-hidden="true">${drawerOpen ? '▴' : '▾'}</span>
+          </button>
+          <div class="deck-drawer-body" ${drawerOpen ? '' : 'hidden'}>
+            <div class="wish-list">
+              ${wishes.slice(0, 6).map((w) => `
+                <div class="wish-item">
+                  <span class="wish-stamp">${esc(w.stamp || '🏮')}</span>
+                  <div class="wish-text">
+                    <p>${esc(w.text)}</p>
+                    <span>${esc(w.date || '')}</span>
+                  </div>
+                </div>
+              `).join('')}
             </div>
-          `).join('')}
+          </div>
         </div>
       `;
+      body.querySelector('#btn-river-wishes-drawer')?.addEventListener('click', () => {
+        state.riverWishesOpen = !state.riverWishesOpen;
+        playWoodTapSound();
+        renderExhibitDeck(true);
+      });
       body.querySelector('#river-wish-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
         const inp = body.querySelector('#river-wish-input');
@@ -674,6 +702,7 @@ export function createShopModals(ctx) {
           return;
         }
         addRiverWish(inp.value);
+        state.riverWishesOpen = true;
         playWaterSplashSound();
         onSpawnWishLantern?.();
         showToast('一盏新河灯已飘进微缩江南夜河 ✨');

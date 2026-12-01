@@ -2762,3 +2762,246 @@ body[data-act] .brand-titles {
   border-color: rgba(95, 226, 204, 0.56);
   color: #dffef7;
 }
+
+/* =========================================================================
+   Phase 4: Museum-Label Slim Station Deck + Collapsible Drawers +
+   Mobile Portrait (<= 680px) 2-Row Compact Dock & Single-Line Collapsed Bar
+   ========================================================================= */
+body[data-act="room"]:not([data-inspect="none"]) #station-deck {
+  width: min(312px, 26vw);
+  right: 16px;
+  bottom: 80px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 15, 16, 0.90) 0%, rgba(11, 10, 14, 0.88) 100%);
+  border: 1px solid rgba(232, 184, 109, 0.36);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 185, 0.14);
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .station-deck-head {
+  padding: 10px 13px 9px;
+  align-items: center;
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-head-btns,
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .icon-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-eyebrow {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  margin-bottom: 2px;
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-title {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .station-deck-body {
+  padding: 10px 13px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-lead {
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(243, 230, 207, 0.80);
+}
+
+body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .station-deck-head {
+  padding: 9px 13px;
+  border-bottom: none;
+  cursor: pointer;
+}
+
+/* Collapsible Drawer inside Museum-Label Deck (04 Atlas 22 Cities & 05 River Wishes) */
+.deck-drawer {
+  margin-top: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 184, 109, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.deck-drawer-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: #f3e2c4;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.deck-drawer-toggle:hover {
+  background: rgba(232, 184, 109, 0.10);
+  color: #fff8ea;
+}
+
+.drawer-caret {
+  color: var(--gold-brass);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.deck-drawer-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(232, 184, 109, 0.16);
+}
+
+.deck-drawer-body[hidden] {
+  display: none !important;
+}
+
+.deck-drawer-body .city-pills {
+  margin-bottom: 0;
+  max-height: 146px;
+  overflow-y: auto;
+}
+
+.deck-drawer-body .wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 158px;
+  overflow-y: auto;
+}
+
+/* Compact Mobile Portrait (390x844 and narrow viewports <= 680px) */
+@media (max-width: 680px) {
+  .spatial-pin {
+    padding: 4px 9px 4px 7px;
+    font-size: 11px;
+    gap: 5px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .spatial-pin .pin-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .spatial-pin .pin-sub {
+    font-size: 10px;
+    padding-left: 4px;
+  }
+
+  .act-float-bar {
+    bottom: max(18px, env(safe-area-inset-bottom));
+    padding: 5px 8px;
+    gap: 8px;
+  }
+
+  .act-float-bar .hud-btn {
+    min-height: 38px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+
+  /* 2-Row Compact Exhibit Dock: Row 1 = 5 Miniature Exhibits, Row 2 = Arrows + Overview + Exit */
+  .exhibit-dock {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .exhibit-dock-row {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 6px;
+    border-radius: 16px;
+    overflow-x: visible;
+  }
+
+  .exhibit-pill {
+    order: 1;
+    flex: 1 0 calc(20% - 4px);
+    min-width: 0;
+    justify-content: center;
+    padding: 5px 2px;
+    min-height: 32px;
+    font-size: 11px;
+    gap: 2px;
+  }
+
+  .exhibit-pill .ex-idx {
+    display: none;
+  }
+
+  .dock-sep {
+    display: none;
+  }
+
+  .exhibit-arrow,
+  .exhibit-util {
+    min-height: 32px;
+    font-size: 11.5px;
+  }
+
+  #btn-exhibit-prev {
+    order: 2;
+  }
+
+  .exhibit-util {
+    order: 3;
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 5px 10px;
+  }
+
+  #btn-exhibit-next {
+    order: 4;
+  }
+
+  .exhibit-arrow {
+    width: 34px;
+    font-size: 16px;
+  }
+
+  /* Mobile Station Deck sits cleanly above the 2-row Exhibit Dock, collapsed by default */
+  body[data-act="room"]:not([data-inspect="none"]) #station-deck {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    max-height: 44dvh;
+    border-radius: 14px;
+  }
+
+  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed {
+    max-height: 54px;
+  }
+
+  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .deck-eyebrow {
+    display: none;
+  }
+
+  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .station-deck-head {
+    padding: 7px 12px;
+  }
+
+  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .deck-title {
+    font-size: 13.5px;
+  }
+
+  #btn-deck-about,
+  #btn-deck-toggle {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 3px 8px;
+  }
+}

@@ -45,21 +45,53 @@ import { createShopModals } from './shop-modals.js';
 const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || false;
 
 /* =========================================================================
-   1. APPLICATION STATE
+   1. RESPONSIVE VIEWPORT & APPLICATION STATE
    ========================================================================= */
+function getViewportAspect() {
+  return window.innerWidth / Math.max(1, window.innerHeight);
+}
+
+function getPortraitBoost() {
+  return clamp((0.95 - getViewportAspect()) / 0.55, 0, 1);
+}
+
+function isCompactMobile() {
+  return window.innerWidth <= 680;
+}
+
+function getActBaseFov(act, focusedExhibit = null) {
+  const pb = getPortraitBoost();
+  if (act === 'galaxy') return 44 + pb * 15;
+  if (act === 'sunflower') return 44 + pb * 12;
+  if (act === 'room') return focusedExhibit ? (44 + pb * 10) : (52 + pb * 12);
+  return 44 + pb * 12;
+}
+
+function getDefaultGalaxyOrbit() {
+  const pb = getPortraitBoost();
+  return {
+    yaw: 0.28 - pb * 0.14,
+    pitch: 0.46 + pb * 0.12,
+    dist: 18.8 + pb * 7.2
+  };
+}
+
+const initGalaxyOrbit = getDefaultGalaxyOrbit();
+
 const state = {
   act: 'galaxy',          // 'galaxy' | 'sunflower' | 'room'
   focusedExhibit: null,   // null (Room Overview) | 'photo' | 'moyan' | 'lab' | 'atlas' | 'river'
   hoveredExhibit: null,
   hoveredObjectName: null,
 
-  // Act I Galaxy camera orbit (responsive distance so outer-arm star beacon fits mobile portrait too!)
-  galaxyYaw: 0.28,
-  galaxyPitch: 0.46,
-  galaxyDist: window.innerWidth < 720 ? 23.2 : 18.8,
-  targetGalaxyYaw: 0.28,
-  targetGalaxyPitch: 0.46,
-  targetGalaxyDist: window.innerWidth < 720 ? 23.2 : 18.8,
+  // Act I Galaxy camera orbit (responsive framing so outer-arm star beacon fits mobile portrait too!)
+  galaxyYaw: initGalaxyOrbit.yaw,
+  galaxyPitch: initGalaxyOrbit.pitch,
+  galaxyDist: initGalaxyOrbit.dist,
+  targetGalaxyYaw: initGalaxyOrbit.yaw,
+  targetGalaxyPitch: initGalaxyOrbit.pitch,
+  targetGalaxyDist: initGalaxyOrbit.dist,
+  galaxyUserAdjusted: false,
 
   // Act II Sunflower meadow walk, drag-orbit & parallax
   sunflowerWalk: 0.0,
@@ -69,7 +101,9 @@ const state = {
   sunflowerPitch: 0.0,
   targetSunflowerPitch: 0.0,
 
-  // Act III Miniature Inspect camera orbit
+  // Act III Room overview horizontal drag-pan + Miniature inspect orbit
+  roomOverviewPanX: 0.0,
+  targetRoomOverviewPanX: 0.0,
   inspectYaw: 0.16,
   inspectPitch: 0.62,
   inspectDist: 2.75,
@@ -83,13 +117,15 @@ const state = {
   smoothPtrX: 0,
   smoothPtrY: 0,
 
-  // Selections across the 5 miniature worlds
+  // Selections across the 5 miniature worlds + collapsible museum-label drawers
   selectedWorkSlug: 'still-water',
   selectedPoemSlug: 'moyan-01',
   selectedLabSlug: 'rongrong',
   selectedSampleIdx: 0,
   selectedCityName: '上海',
   selectedAtlasRegion: 'all',
+  atlasDrawerOpen: false,
+  riverWishesOpen: false,
 
   // Darkroom modal state
   darkroomWorkSlug: 'still-water',
@@ -137,11 +173,14 @@ renderer.localClippingEnabled = true;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04070f);
 
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 420);
+const camera = new THREE.PerspectiveCamera(getActBaseFov('galaxy', null), getViewportAspect(), 0.08, 420);
 {
-  const initDist = window.innerWidth < 720 ? 23.2 : 18.8;
-  const initCosP = Math.cos(0.46);
-  camera.position.set(Math.sin(0.28) * initCosP * initDist, Math.sin(0.46) * initDist, Math.cos(0.28) * initCosP * initDist);
+  const initCosP = Math.cos(initGalaxyOrbit.pitch);
+  camera.position.set(
+    Math.sin(initGalaxyOrbit.yaw) * initCosP * initGalaxyOrbit.dist,
+    Math.sin(initGalaxyOrbit.pitch) * initGalaxyOrbit.dist,
+    Math.cos(initGalaxyOrbit.yaw) * initCosP * initGalaxyOrbit.dist
+  );
 }
 const camPos = camera.position.clone();
 const camLook = new THREE.Vector3(0.0, 0.0, 0.0);
@@ -871,8 +910,12 @@ function updateSpatialMarkers() {
       return;
     }
     activeIds.add(id);
-    const sx = clamp((projVec.x * 0.5 + 0.5) * w, 84, Math.max(84, w - 84));
-    const sy = clamp((-projVec.y * 0.5 + 0.5) * h, 94, Math.max(94, h - 84));
+    const compact = w <= 680;
+    const padX = compact ? 64 : 84;
+    const padTop = compact ? 112 : 94;
+    const padBot = compact ? (state.act === 'room' ? 118 : 96) : 84;
+    const sx = clamp((projVec.x * 0.5 + 0.5) * w, padX, Math.max(padX, w - padX));
+    const sy = clamp((-projVec.y * 0.5 + 0.5) * h, padTop, Math.max(padTop, h - padBot));
     el.hidden = false;
     el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
     el.style.opacity = '1';
@@ -1091,7 +1134,7 @@ async function goAct(act, instant = false) {
   state.previewExitRoom = -1;
   state.act = act;
   if (act !== 'room') state.focusedExhibit = null;
-  setCameraFov(act === 'room' && !state.focusedExhibit ? 52 : 44);
+  setCameraFov(getActBaseFov(act, state.focusedExhibit));
   clearTransitionVeil();
   applyActAtmosphere(act);
   if (act === 'galaxy') {
@@ -1114,6 +1157,8 @@ async function goAct(act, instant = false) {
     camPos.copy(pose.pos);
     camLook.copy(pose.look);
   } else if (act === 'room') {
+    state.roomOverviewPanX = 0;
+    state.targetRoomOverviewPanX = 0;
     if (state.focusedExhibit) {
       const ex = getExhibitById(state.focusedExhibit);
       if (ex) {
@@ -1131,12 +1176,29 @@ async function goAct(act, instant = false) {
   syncHudUI();
 }
 
+function setDeckCollapsed(collapsed) {
+  const deck = document.getElementById('station-deck');
+  const deckToggle = document.getElementById('btn-deck-toggle');
+  const deckBody = document.getElementById('station-deck-body');
+  if (!deck || !deckBody) return;
+  const next = Boolean(collapsed);
+  deckBody.hidden = next;
+  deck.classList.toggle('is-collapsed', next);
+  if (deckToggle) {
+    deckToggle.textContent = next ? '+' : '—';
+    deckToggle.setAttribute('aria-expanded', String(!next));
+  }
+}
+
 function focusExhibit(id, instant = false) {
   if (!id) {
     state.focusedExhibit = null;
+    state.targetRoomOverviewPanX = 0;
+    if (instant) state.roomOverviewPanX = 0;
     document.activeElement?.blur?.();
     playWoodTapSound();
     if (instant) {
+      setCameraFov(getActBaseFov('room', null));
       camPos.copy(ROOM_OVERVIEW_POS);
       camLook.copy(ROOM_OVERVIEW_TARGET);
       camera.position.copy(camPos);
@@ -1152,6 +1214,7 @@ function focusExhibit(id, instant = false) {
   state.targetInspectPitch = ex.defaultPitch;
   state.targetInspectDist = ex.defaultDist;
   if (instant) {
+    setCameraFov(getActBaseFov('room', ex.id));
     state.inspectYaw = ex.defaultYaw;
     state.inspectPitch = ex.defaultPitch;
     state.inspectDist = ex.defaultDist;
@@ -1163,6 +1226,7 @@ function focusExhibit(id, instant = false) {
   } else {
     playChimeSound();
   }
+  setDeckCollapsed(isCompactMobile());
   syncHudUI();
 }
 
@@ -1233,6 +1297,7 @@ canvas.addEventListener('pointermove', (e) => {
     lastPtrY = e.clientY;
 
     if (state.act === 'galaxy') {
+      state.galaxyUserAdjusted = true;
       state.targetGalaxyYaw -= dx * 0.0052;
       state.targetGalaxyPitch = clamp(state.targetGalaxyPitch + dy * 0.0042, 0.08, 1.32);
     } else if (state.act === 'sunflower') {
@@ -1244,6 +1309,10 @@ canvas.addEventListener('pointermove', (e) => {
         state.targetInspectYaw = clamp(state.targetInspectYaw - dx * 0.0072, ex.minYaw, ex.maxYaw);
         state.targetInspectPitch = clamp(state.targetInspectPitch + dy * 0.0058, ex.minPitch, ex.maxPitch);
       }
+    } else if (state.act === 'room' && !state.focusedExhibit) {
+      const maxPan = isCompactMobile() ? 3.85 : 1.35;
+      const panRate = isCompactMobile() ? 0.016 : 0.008;
+      state.targetRoomOverviewPanX = clamp(state.targetRoomOverviewPanX - dx * panRate, -maxPan, maxPan);
     }
     return;
   }
@@ -1253,7 +1322,7 @@ canvas.addEventListener('pointermove', (e) => {
     const hit = pickUnderPointer(e.clientX, e.clientY);
     state.hoveredObjectName = hit?.userData?.__qzInteractiveName || null;
     state.hoveredExhibit = hit?.userData?.__qzExhibitId || null;
-    canvas.style.cursor = hit ? 'pointer' : (state.act === 'galaxy' || state.act === 'sunflower' || state.focusedExhibit ? 'grab' : 'default');
+    canvas.style.cursor = hit ? 'pointer' : (state.act === 'galaxy' || state.act === 'sunflower' || state.act === 'room' ? 'grab' : 'default');
   }
 });
 
@@ -1333,7 +1402,8 @@ canvas.addEventListener('wheel', (e) => {
 
   e.preventDefault();
   if (state.act === 'galaxy') {
-    state.targetGalaxyDist = clamp(state.targetGalaxyDist + e.deltaY * 0.015, 7.5, 32.0);
+    state.galaxyUserAdjusted = true;
+    state.targetGalaxyDist = clamp(state.targetGalaxyDist + e.deltaY * 0.015, 7.5, 34.0);
   } else if (state.act === 'sunflower') {
     state.targetSunflowerWalk = clamp(state.targetSunflowerWalk + e.deltaY * 0.00075, 0.0, 1.0);
   } else if (state.act === 'room' && state.focusedExhibit) {
@@ -1362,15 +1432,23 @@ function bindHudControls() {
   document.getElementById('btn-exhibit-next')?.addEventListener('click', () => stepExhibit(1));
   document.getElementById('btn-room-overview')?.addEventListener('click', () => focusExhibit(null));
 
-  // Collapse/expand exhibit deck
+  // Collapse/expand exhibit deck (with tap-on-collapsed-bar expand on mobile!)
+  const deck = document.getElementById('station-deck');
+  const deckHead = deck?.querySelector('.station-deck-head');
   const deckToggle = document.getElementById('btn-deck-toggle');
   const deckBody = document.getElementById('station-deck-body');
   if (deckToggle && deckBody) {
-    deckToggle.addEventListener('click', () => {
-      const nextHidden = !deckBody.hidden;
-      deckBody.hidden = nextHidden;
-      deckToggle.textContent = nextHidden ? '+' : '—';
-      deckToggle.setAttribute('aria-expanded', String(!nextHidden));
+    deckToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDeckCollapsed(!deckBody.hidden);
+    });
+  }
+  if (deckHead && deck && deckBody) {
+    deckHead.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      if (deck.classList.contains('is-collapsed')) {
+        setDeckCollapsed(false);
+      }
     });
   }
 
@@ -1567,7 +1645,8 @@ function updateActiveWorldSimulations(elapsed, dt) {
 
 function applyDiveFrame(p, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = 44 + 14 * Math.pow(Math.sin(p * Math.PI), 1.15);
+  const baseFov = THREE.MathUtils.lerp(getActBaseFov('galaxy'), getActBaseFov('sunflower'), smoothstepJS(0.55, 0.95, p));
+  const fov = baseFov + 14 * Math.pow(Math.sin(p * Math.PI), 1.15);
 
   // 1. Galaxy approach pose (p in [0, 0.42])
   galaxyAct.getBeaconWorldPos(_vBeacon);
@@ -1672,7 +1751,9 @@ function applyDiveFrame(p, startPos, startLook, elapsed, dt) {
 
 function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fovBase = pEnter < 0.54 ? 44 : THREE.MathUtils.lerp(44, 52, smoothstepJS(0.54, 1.0, pEnter));
+  const sunFov = getActBaseFov('sunflower');
+  const roomFov = getActBaseFov('room', null);
+  const fovBase = pEnter < 0.54 ? sunFov : THREE.MathUtils.lerp(sunFov, roomFov, smoothstepJS(0.54, 1.0, pEnter));
   const fov = fovBase + 8 * Math.pow(Math.sin(pEnter * Math.PI), 1.2) * (1.0 - smoothstepJS(0.75, 1.0, pEnter));
   const doorOpen = clamp(pEnter / 0.30, 0, 1);
 
@@ -1741,7 +1822,8 @@ function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
 
 function renderRiseFrame(p, startPos, startLook, targetPos, targetLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = 44 + 8 * Math.sin(p * Math.PI);
+  const baseFov = THREE.MathUtils.lerp(getActBaseFov('sunflower'), getActBaseFov('galaxy'), smoothstepJS(0.30, 0.85, p));
+  const fov = baseFov + 8 * Math.sin(p * Math.PI);
 
   // Outgoing Sunflower Meadow: gentle upward lift + tilt gaze toward deep twilight zenith stars
   const upT = smoothstepJS(0.0, 0.72, p);
@@ -1797,7 +1879,7 @@ function renderRiseFrame(p, startPos, startLook, targetPos, targetLook, elapsed,
 
 function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = THREE.MathUtils.lerp(52, 44, smoothstepJS(0.10, 0.72, p));
+  const fov = THREE.MathUtils.lerp(getActBaseFov('room', null), getActBaseFov('sunflower'), smoothstepJS(0.10, 0.72, p));
 
   // Outgoing Curiosity Room: light gentle step back
   const outT = smoothstepJS(0.0, 0.70, p);
@@ -1859,9 +1941,9 @@ function renderCrossJumpFrame(p, sourceAct, targetAct, startPos, startLook, elap
 
   // Target act Micro Dolly-In starting from 0.18 through 1.00 (100% symmetrical both ways!)
   const dollyT = easeOutCubic(clamp((p - 0.18) / 0.82, 0, 1));
-  const fov = targetAct === 'room'
-    ? THREE.MathUtils.lerp(44, 52, dollyT)
-    : (sourceAct === 'room' ? THREE.MathUtils.lerp(52, 44, smoothstepJS(0.18, 0.72, p)) : 44);
+  const srcFov = getActBaseFov(sourceAct, null);
+  const dstFov = getActBaseFov(targetAct, null);
+  const fov = THREE.MathUtils.lerp(srcFov, dstFov, smoothstepJS(0.18, 0.85, p));
   let toPos = _vRoomPos;
   let toLook = _vRoomLook;
   if (targetAct === 'room') {
@@ -1977,7 +2059,7 @@ function animate() {
         state.sunflowerWalk = state.targetSunflowerWalk = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(44);
+        setCameraFov(getActBaseFov('sunflower'));
         clearTransitionVeil();
         applyActAtmosphere('sunflower');
         syncHudUI();
@@ -1993,7 +2075,7 @@ function animate() {
         state.act = 'galaxy';
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(44);
+        setCameraFov(getActBaseFov('galaxy'));
         clearTransitionVeil();
         applyActAtmosphere('galaxy');
         syncHudUI();
@@ -2007,11 +2089,12 @@ function animate() {
       if (p >= 1) {
         state.act = 'room';
         state.focusedExhibit = null;
+        state.roomOverviewPanX = state.targetRoomOverviewPanX = 0;
         state.sunflowerYaw = state.targetSunflowerYaw = 0;
         state.sunflowerPitch = state.targetSunflowerPitch = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(52);
+        setCameraFov(getActBaseFov('room', null));
         clearTransitionVeil();
         applyActAtmosphere('room');
         syncHudUI();
@@ -2030,7 +2113,7 @@ function animate() {
         sunflowerAct.setDoorOpen(0, true);
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(44);
+        setCameraFov(getActBaseFov('sunflower'));
         clearTransitionVeil();
         applyActAtmosphere('sunflower');
         syncHudUI();
@@ -2044,11 +2127,12 @@ function animate() {
       if (p >= 1) {
         state.act = tr.targetAct;
         if (tr.targetAct !== 'room') state.focusedExhibit = null;
+        if (tr.targetAct === 'room') state.roomOverviewPanX = state.targetRoomOverviewPanX = 0;
         state.sunflowerYaw = state.targetSunflowerYaw = 0;
         state.sunflowerPitch = state.targetSunflowerPitch = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov((tr.targetAct === 'room' && !state.focusedExhibit) ? 52 : 44);
+        setCameraFov(getActBaseFov(tr.targetAct, state.focusedExhibit));
         clearTransitionVeil();
         applyActAtmosphere(tr.targetAct);
         syncHudUI();
@@ -2059,7 +2143,7 @@ function animate() {
   }
 
   // --- B. NORMAL PER-ACT SMOOTH CAMERA ---
-  const targetFov = (state.act === 'room' && !state.focusedExhibit) ? 52 : 44;
+  const targetFov = getActBaseFov(state.act, state.focusedExhibit);
   if (Math.abs(camera.fov - targetFov) > 0.02) {
     setCameraFov(camera.fov + (targetFov - camera.fov) * Math.min(1, dt * 6.5));
   } else {
@@ -2097,11 +2181,13 @@ function animate() {
         camLook.lerp(pose.look, Math.min(1, dt * 7.2));
       }
     } else {
+      state.roomOverviewPanX += (state.targetRoomOverviewPanX - state.roomOverviewPanX) * damp;
+      const ptrScale = isCompactMobile() ? 0.14 : 1.0;
       const goalPos = ROOM_OVERVIEW_POS.clone().add(
-        new THREE.Vector3(state.smoothPtrX * 0.42, state.smoothPtrY * 0.22, 0)
+        new THREE.Vector3(state.roomOverviewPanX + state.smoothPtrX * 0.42 * ptrScale, state.smoothPtrY * 0.22 * ptrScale, 0)
       );
       const goalLook = ROOM_OVERVIEW_TARGET.clone().add(
-        new THREE.Vector3(state.smoothPtrX * 0.28, state.smoothPtrY * 0.14, 0)
+        new THREE.Vector3(state.roomOverviewPanX * 0.86 + state.smoothPtrX * 0.28 * ptrScale, state.smoothPtrY * 0.14 * ptrScale, 0)
       );
       camPos.lerp(goalPos, Math.min(1, dt * 5.8));
       camLook.lerp(goalLook, Math.min(1, dt * 5.8));
@@ -2124,7 +2210,24 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   camera.aspect = w / Math.max(1, h);
+  setCameraFov(getActBaseFov(state.act, state.focusedExhibit));
   camera.updateProjectionMatrix();
+  if (!state.galaxyUserAdjusted) {
+    const defGal = getDefaultGalaxyOrbit();
+    state.galaxyYaw = state.targetGalaxyYaw = defGal.yaw;
+    state.galaxyPitch = state.targetGalaxyPitch = defGal.pitch;
+    state.galaxyDist = state.targetGalaxyDist = defGal.dist;
+    if (state.act === 'galaxy' && !state.transition) {
+      const rest = getGalaxyRestingPose(defGal.yaw, defGal.pitch, defGal.dist);
+      camPos.copy(rest.pos);
+      camLook.copy(rest.look);
+      camera.position.copy(camPos);
+      camera.lookAt(camLook);
+    }
+  }
+  const maxPan = isCompactMobile() ? 3.85 : 1.35;
+  state.targetRoomOverviewPanX = clamp(state.targetRoomOverviewPanX, -maxPan, maxPan);
+  state.roomOverviewPanX = clamp(state.roomOverviewPanX, -maxPan, maxPan);
   renderer.setSize(w, h);
   composer.setSize(w, h);
   transitionCompositor.setSize(w, h, dpr);
@@ -2159,8 +2262,13 @@ window.__qzGetState = () => ({
   selectedSampleIdx: state.selectedSampleIdx,
   cameraPos: camPos.toArray().map((v) => Number(v.toFixed(2))),
   cameraLook: camLook.toArray().map((v) => Number(v.toFixed(2))),
-  cameraFov: Number(camera.fov.toFixed(1))
+  cameraFov: Number(camera.fov.toFixed(1)),
+  roomOverviewPanX: Number(state.roomOverviewPanX.toFixed(2))
 });
+window.__qzSetOverviewPan = (x) => {
+  const maxPan = isCompactMobile() ? 3.85 : 1.35;
+  state.roomOverviewPanX = state.targetRoomOverviewPanX = clamp(Number(x) || 0, -maxPan, maxPan);
+};
 window.__qzGoAct = (act, instant = true) => goAct(act, instant);
 window.__qzFocusExhibit = async (id, instant = true) => {
   if (state.act !== 'room') await goAct('room', true);
