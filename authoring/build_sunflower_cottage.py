@@ -393,24 +393,87 @@ for k in range(4):
     a = k * pi / 4
     timber.rod_t((-0.46 * cos(a), rw_y - 0.46 * sin(a), 2.32), (+0.46 * cos(a), rw_y + 0.46 * sin(a), 2.32), 0.026, 0.026, "42291b", 6, smooth=False)
 
-# 7. Climbing Ivy Vines winding along Left Chimney Corner & Right Porch Pillar
+# 7. Sculpted Climbing Ivy Vines with Organic Winding Tendrils & Pointed Leaf Clusters (Zero Spheres!)
+def add_ivy_leaf(part, center_t, stem_dir_t, out_dir_t, length, width, color):
+    """Build a gently cupped 6-vertex pointed ivy leaf (front + back faces for rich dusk silhouette)."""
+    c = w(*center_t)
+    fwd = (w(*(center_t[0] + stem_dir_t[0], center_t[1] + stem_dir_t[1], center_t[2] + stem_dir_t[2])) - c)
+    if fwd.length < 1e-5:
+        fwd = Vector((0, 0, 1))
+    else:
+        fwd.normalize()
+    nrm = (w(*(center_t[0] + out_dir_t[0], center_t[1] + out_dir_t[1], center_t[2] + out_dir_t[2])) - c)
+    if nrm.length < 1e-5:
+        nrm = Vector((0, -1, 0))
+    else:
+        nrm.normalize()
+    side = fwd.cross(nrm)
+    if side.length < 1e-5:
+        side = fwd.orthogonal()
+    side.normalize()
+    nrm = side.cross(fwd).normalized()
+
+    p0 = c
+    p1 = c + fwd * (length * 0.34) - side * (width * 0.52) + nrm * (length * 0.08)
+    p2 = c + fwd * (length * 0.68) - side * (width * 0.34) + nrm * (length * 0.04)
+    p3 = c + fwd * length - nrm * (length * 0.06)
+    p4 = c + fwd * (length * 0.68) + side * (width * 0.34) + nrm * (length * 0.04)
+    p5 = c + fwd * (length * 0.34) + side * (width * 0.52) + nrm * (length * 0.08)
+    pm = c + fwd * (length * 0.45) - nrm * (length * 0.02)
+
+    pts_front = [p0, p1, p2, p3, p4, p5, pm]
+    pts_back = [p - nrm * 0.006 for p in pts_front]
+    front = [(0, 1, 6), (1, 2, 6), (2, 3, 6), (6, 3, 4), (6, 4, 5), (0, 6, 5)]
+    back = [(c_i + 7, b_i + 7, a_i + 7) for (a_i, b_i, c_i) in front]
+    part.mesh(pts_front + pts_back, front + back, color, 0.045, smooth=False)
+
+
+ivy_greens = ["1c3526", "24422a", "2f4d2c", "3d5830", "1e3928"]
+bud_cols = ["d9a966", "e0b878", "cfa05e"]
 vine_paths = [
-    [(-3.16, 0.72, 2.26), (-3.05, 1.75, 2.32), (-2.85, 2.85, 2.32), (-3.18, 3.85, 2.32), (-2.55, 4.42, 2.34)],
-    [(1.36, 0.85, 3.50), (1.42, 1.85, 3.52), (1.32, 2.75, 3.48), (1.15, 3.30, 3.65), (0.45, 3.72, 3.78)],
+    [(-3.18, 0.72, 2.28), (-3.04, 1.50, 2.34), (-3.15, 2.28, 2.34), (-2.94, 3.05, 2.34), (-3.12, 3.78, 2.33), (-2.52, 4.38, 2.34)],
+    [(1.38, 0.85, 3.52), (1.46, 1.55, 3.55), (1.30, 2.25, 3.52), (1.40, 2.90, 3.54), (1.16, 3.32, 3.68), (0.48, 3.70, 3.79)],
 ]
-for vpts in vine_paths:
+for v_idx, vpts in enumerate(vine_paths):
     for i in range(len(vpts) - 1):
         p0, p1 = vpts[i], vpts[i + 1]
-        timber.rod_t(p0, p1, 0.042, 0.032, "3d2a1b", 6)
+        taper0 = 0.030 - i * 0.003
+        taper1 = max(0.012, taper0 - 0.003)
+        timber.rod_t(p0, p1, taper0, taper1, "382518", 6)
+        dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        # Add 2 delicate offshoot twigs per segment
+        for tw in range(2):
+            f_tw = (tw + 0.35) / 2.0
+            bx = p0[0] + dx * f_tw
+            by = p0[1] + dy * f_tw
+            bz = p0[2] + dz * f_tw
+            s_dir = -1 if ((i + tw + v_idx) % 2 == 0) else 1
+            tx = bx + s_dir * rng.uniform(0.14, 0.28)
+            ty = by + rng.uniform(0.06, 0.22)
+            tz = bz + rng.uniform(0.04, 0.11)
+            timber.rod_t((bx, by, bz), (tx, ty, tz), 0.013, 0.006, "3e2b1c", 5)
+            # 3-4 sculpted pointed ivy leaves fanning naturally off the twig
+            for k in range(rng.randint(3, 4)):
+                kf = 0.28 + (k / 3.5) * 0.72
+                lx = bx + (tx - bx) * kf + rng.uniform(-0.04, 0.04)
+                ly = by + (ty - by) * kf + rng.uniform(-0.04, 0.04)
+                lz = bz + (tz - bz) * kf + rng.uniform(0.01, 0.05)
+                ang = rng.uniform(-0.9, 0.9) + s_dir * 0.5
+                sdir = (sin(ang) * 0.75, cos(ang) * 0.45 - 0.15, rng.uniform(0.25, 0.65))
+                odir = (rng.uniform(-0.35, 0.35), rng.uniform(0.15, 0.55), 0.9)
+                add_ivy_leaf(foliage, (lx, ly, lz), sdir, odir, rng.uniform(0.15, 0.24), rng.uniform(0.12, 0.19), rng.choice(ivy_greens))
+            if rng.random() < 0.38:
+                # Tiny warm cream-apricot climbing rosebud tucked among leaves
+                foliage.lathe_t((tx, ty, tz + 0.02), [(0, 0.014), (0.032, 0.034), (0.058, 0.016)], 7, rng.choice(bud_cols), 0.03, smooth=True)
+        # Main stem leaf accents
         for m in range(3):
-            frac = (m + 0.4) / 3.0
-            lx = p0[0] + (p1[0] - p0[0]) * frac + rng.uniform(-0.14, 0.14)
-            ly = p0[1] + (p1[1] - p0[1]) * frac + rng.uniform(-0.10, 0.12)
-            lz = p0[2] + (p1[2] - p0[2]) * frac + rng.uniform(-0.08, 0.08)
-            r_leaf = rng.uniform(0.11, 0.19)
-            foliage.lathe_t((lx, ly - r_leaf, lz),
-                            [(0, 0.02), (r_leaf * 0.6, r_leaf * 0.9), (r_leaf * 1.4, r_leaf * 0.65), (r_leaf * 1.7, 0.02)],
-                            7, rng.choice(["2c4c34", "3b5b36", "4d6232"]), 0.05, smooth=True)
+            frac = (m + 0.25) / 3.0
+            lx = p0[0] + dx * frac + rng.uniform(-0.06, 0.06)
+            ly = p0[1] + dy * frac + rng.uniform(-0.05, 0.05)
+            lz = p0[2] + dz * frac + rng.uniform(0.02, 0.07)
+            sdir = (rng.uniform(-0.7, 0.7), rng.uniform(-0.4, 0.6), rng.uniform(0.2, 0.7))
+            odir = (rng.uniform(-0.3, 0.3), rng.uniform(0.2, 0.6), 0.92)
+            add_ivy_leaf(foliage, (lx, ly, lz), sdir, odir, rng.uniform(0.14, 0.23), rng.uniform(0.11, 0.18), rng.choice(ivy_greens))
 
 # 8. TRUE HINGED SWINGING WOODEN DOOR (Cottage_Door_Pivot at left jamb -0.58, 0.72, 2.24)
 door_pivot = make_empty("Cottage_Door_Pivot", (-0.58, 0.72, 2.24), root)

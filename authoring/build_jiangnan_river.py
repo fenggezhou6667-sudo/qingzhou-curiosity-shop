@@ -225,9 +225,10 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
     base_y = -4.85
     wall_top = base_y + height
 
-    # Wet stone plinth base + whitewashed plaster main body
-    stone.box_t((cx, base_y + 0.35, zc), (hw + 0.04, 0.35, hd + 0.04), "4c565c", 0.05)
-    plaster.box_t((cx, base_y + height * 0.5 + 0.25, zc), (hw, height * 0.5 - 0.15, hd), rng.choice(["cfc9bc", "c7c2b6", "d4cec0"]), 0.03)
+    # Wet stone plinth base + damp weathered plaster skirt + moonlit warm grey-cream plaster body
+    stone.box_t((cx, base_y + 0.35, zc), (hw + 0.04, 0.35, hd + 0.04), "444e55", 0.05)
+    plaster.box_t((cx, base_y + 0.88, zc), (hw + 0.02, 0.22, hd + 0.02), "7c7b77", 0.04)
+    plaster.box_t((cx, base_y + height * 0.5 + 0.25, zc), (hw, height * 0.5 - 0.15, hd), rng.choice(["a8a49c", "9e9a92", "b0aca2"]), 0.03)
 
     # Timber horizontal gallery fascia & 2nd-floor wooden veranda (美人靠) on canal face
     fx = face_x - side * 0.06
@@ -278,15 +279,20 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
         # Ensure upward normal regardless of side
         top_f = (0, 1, 2, 3) if side < 0 else (3, 2, 1, 0)
         tile.mesh(pts, [top_f, (4, 7, 6, 5), (0, 3, 7, 4), (1, 5, 6, 2)], "26333d", 0.04)
-    # Fluted tile ribs down the canal-facing slope
+    # Fluted tile ribs down the canal-facing slope + dark timber eave rafters (椽木) underneath
     n_ribs = max(8, int(depth * 2.1))
     for r in range(n_ribs):
         rz = zc - hd + (r + 0.5) * (depth / n_ribs)
-        tile.rod_t((cx, ridge_y + 0.04, rz), (eave_x, eave_y + 0.05, rz), 0.055, 0.065, "31414d", 5, smooth=False)
-    # Roof ridge beam
-    tile.box_t((cx, ridge_y + 0.10, zc), (0.14, 0.14, hd + 0.20), "1f2b34", 0.03)
+        tile.rod_t((cx, ridge_y + 0.04, rz), (eave_x, eave_y + 0.05, rz), 0.052, 0.062, "31414d", 5, smooth=False)
+        if r % 2 == 0:
+            wood.rod_t((face_x - side * 0.02, wall_top - 0.04, rz), (eave_x + side * 0.05, eave_y - 0.16, rz), 0.034, 0.028, "342117", 5, smooth=False)
+    # Curved roof ridge beam + delicate upturned swallow-tail ridge finials (脊兽小翘角)
+    tile.box_t((cx, ridge_y + 0.08, zc), (0.11, 0.10, hd + 0.18), "1f2b34", 0.03)
+    for end_s in (-1, 1):
+        tile.rod_t((cx, ridge_y + 0.10, zc + end_s * (hd + 0.08)),
+                   (cx, ridge_y + 0.36, zc + end_s * (hd + 0.30)), 0.075, 0.032, "2a3842", 6, smooth=False)
 
-    # Authentic 3-Tier Stepped Huizhou 马头墙 (Horse-Head Gable Walls) on both z-ends!
+    # Authentic 3-Tier Stepped Huizhou 马头墙 (Horse-Head Gable Walls) with Curved Swallow-Tail Tile Coping!
     for end_s in (-1, 1):
         gz = zc + end_s * (hd + 0.12)
         tiers = [
@@ -296,10 +302,18 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
         ]
         for tx, tw, ty_top in tiers:
             th = (ty_top - base_y) * 0.5
-            plaster.box_t((tx, base_y + th, gz), (tw, th, 0.14), "d9d3c5", 0.02)
-            # Dark charcoal tile coping cap + upturned eaves lip on each step!
-            tile.box_t((tx, ty_top + 0.08, gz), (tw + 0.14, 0.09, 0.26), "232f38", 0.03)
-            tile.box_t((tx - side * (tw + 0.08), ty_top + 0.18, gz), (0.12, 0.07, 0.24), "2c3a44", 0.03)
+            plaster.box_t((tx, base_y + th, gz), (tw, th, 0.13), "a8a49c", 0.025)
+            # Fine dark-grey brick frieze molding just beneath each gable cap
+            stone.box_t((tx, ty_top - 0.12, gz), (tw + 0.03, 0.045, 0.16), "5c646b", 0.03)
+            # Slender double-layered pitched slate tile coping + graceful upturned swallow-tail eaves
+            tile.box_t((tx, ty_top + 0.035, gz), (tw + 0.16, 0.038, 0.26), "232f38", 0.03)
+            tile.box_t((tx, ty_top + 0.085, gz), (tw + 0.10, 0.032, 0.19), "2b3944", 0.03)
+            # Delicate upturned curved wing tip facing the canal & back edge
+            tip_x0 = tx - side * (tw + 0.04)
+            tip_x1 = tx - side * (tw + 0.26)
+            tile.rod_t((tip_x0, ty_top + 0.06, gz), (tip_x1, ty_top + 0.22, gz), 0.075, 0.035, "2e3d48", 6, smooth=False)
+            tile.rod_t((tx + side * (tw + 0.02), ty_top + 0.06, gz),
+                       (tx + side * (tw + 0.16), ty_top + 0.16, gz), 0.065, 0.032, "2a3842", 6, smooth=False)
 
     # Hanging riverside warm silk lantern beneath the eave
     if rng.random() < 0.72:
@@ -313,25 +327,63 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
 
 
 def build_willow(wood, foliage, tx, ty, tz, lean_x):
-    """Graceful riverside weeping willow with sculpted dark-jade leafy crown clouds & subtle arched wisps."""
+    """Graceful riverside weeping willow with arched branches & cascading leafy willow fronds."""
     base = (tx, ty, tz)
-    mid = (tx + lean_x * 0.65, ty + 1.9, tz + rng.uniform(-0.3, 0.3))
-    top = (tx + lean_x * 1.45, ty + 3.2, tz + rng.uniform(-0.4, 0.4))
-    wood.rod_t(base, mid, 0.22, 0.14, "36251c", 8)
-    wood.rod_t(mid, top, 0.14, 0.07, "3f2c21", 8)
-    for i in range(7):
-        a = TAU * i / 7 + rng.uniform(-0.2, 0.2)
-        b_end = (top[0] + cos(a) * 1.05 + lean_x * 0.35, top[1] + rng.uniform(-0.25, 0.65), top[2] + sin(a) * 1.15)
-        wood.rod_t(mid if i % 2 == 0 else top, b_end, 0.055, 0.018, "3c2a20", 6)
-        # Soft teardrop leafy willow canopy puffs instead of stiff straight sticks
-        for k in range(3):
-            px = b_end[0] + rng.uniform(-0.32, 0.32)
-            py = b_end[1] - k * 0.42 + rng.uniform(-0.1, 0.12)
-            pz = b_end[2] + rng.uniform(-0.32, 0.32)
-            r_puff = rng.uniform(0.32, 0.52) * (1.0 - k * 0.18)
-            foliage.lathe_t((px, py - r_puff * 1.1, pz),
-                            [(0, 0.04), (r_puff * 0.55, r_puff * 0.72), (r_puff * 1.25, r_puff * 0.92), (r_puff * 1.85, r_puff * 0.52), (r_puff * 2.1, 0.04)],
-                            9, rng.choice(["1a3833", "22453e", "15302c", "294e45"]), 0.05, smooth=True)
+    mid = (tx + lean_x * 0.65, ty + 1.85, tz + rng.uniform(-0.28, 0.28))
+    top = (tx + lean_x * 1.42, ty + 3.15, tz + rng.uniform(-0.36, 0.36))
+    wood.rod_t(base, mid, 0.21, 0.13, "36251c", 8)
+    wood.rod_t(mid, top, 0.13, 0.065, "3f2c21", 8)
+
+    def add_willow_frond(ox, oy, oz, length, width, yaw_a, sway_x, col):
+        """Thin curved weeping willow leaf ribbon with 4 tapering segments (zero spheres)."""
+        ca, sa = cos(yaw_a), sin(yaw_a)
+        segs = 4
+        pts = []
+        for s in range(segs + 1):
+            t = s / segs
+            py = oy - length * t
+            px = ox + sway_x * (t * t) * 0.32
+            pz = oz + sin(t * pi) * 0.07 * ca
+            hw = width * (0.35 + 0.65 * sin(t * pi)) * (1.0 - 0.35 * t)
+            pts.append(w(px - ca * hw, py, pz - sa * hw))
+            pts.append(w(px + ca * hw, py, pz + sa * hw))
+        faces = []
+        for s in range(segs):
+            i0 = s * 2
+            faces.append((i0, i0 + 1, i0 + 3, i0 + 2))
+            faces.append((i0 + 2, i0 + 3, i0 + 1, i0))
+        # Build thin double-sided ribbon with slight thickness offset so mesh validation stays clean
+        pts_back = [
+            (p[0] + sa * 0.015, p[1] - ca * 0.015, p[2])
+            for p in pts
+        ]
+        n = len(pts)
+        all_pts = pts + pts_back
+        clean_faces = []
+        for s in range(segs):
+            i0 = s * 2
+            clean_faces.append((i0, i0 + 1, i0 + 3, i0 + 2))
+            clean_faces.append((n + i0 + 2, n + i0 + 3, n + i0 + 1, n + i0))
+        foliage.mesh(all_pts, clean_faces, col, 0.04, smooth=False)
+
+    leaf_cols = ("1a3c35", "224940", "16332d", "2a5348", "1e423a")
+    for i in range(8):
+        a = TAU * i / 8 + rng.uniform(-0.18, 0.18)
+        b_start = mid if i % 2 == 0 else top
+        b_end = (top[0] + cos(a) * 1.15 + lean_x * 0.38, top[1] + rng.uniform(-0.15, 0.55), top[2] + sin(a) * 1.22)
+        wood.rod_t(b_start, b_end, 0.052, 0.016, "3c2a20", 6)
+        # Crown spray + cascading weeping willow curtains hanging gently toward the canal
+        for k in range(5):
+            u = 0.35 + 0.65 * (k / 4.0)
+            fx = b_start[0] + (b_end[0] - b_start[0]) * u + rng.uniform(-0.24, 0.24)
+            fy = b_start[1] + (b_end[1] - b_start[1]) * u + rng.uniform(0.05, 0.32)
+            fz = b_start[2] + (b_end[2] - b_start[2]) * u + rng.uniform(-0.24, 0.24)
+            flen = rng.uniform(1.15, 2.25)
+            fw = rng.uniform(0.11, 0.19)
+            fyaw = a + k * 0.85 + rng.uniform(-0.3, 0.3)
+            add_willow_frond(fx, fy, fz, flen, fw, fyaw, lean_x * 0.45, rng.choice(leaf_cols))
+            # Crossed perpendicular frond for full 3D volume from every viewing angle
+            add_willow_frond(fx, fy + 0.06, fz, flen * 0.85, fw * 0.9, fyaw + pi * 0.5, lean_x * 0.40, rng.choice(leaf_cols))
 
 
 def build_banks():

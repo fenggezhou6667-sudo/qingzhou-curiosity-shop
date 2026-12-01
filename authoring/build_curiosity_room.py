@@ -78,8 +78,9 @@ def make_named_mat(name, hexcolor, metallic=0.0, roughness=0.6, glow_hex=None, g
 # Materials (preserving all unified.js dynamic material hook names)
 mat_wood = make_pigment_mat("RoomTimberPigment", metallic=0.04, roughness=0.52)
 mat_clay = make_pigment_mat("RoomCraftPigment", metallic=0.0, roughness=0.76)
+mat_seal_stone = make_pigment_mat("ShoushanSealStone", metallic=0.04, roughness=0.38)
 mat_plaster = make_pigment_mat("RoomPlasterPigment", metallic=0.0, roughness=0.88)
-mat_brass = make_pigment_mat("WarmBrass", metallic=0.86, roughness=0.26)
+mat_brass = make_pigment_mat("WarmBrass", metallic=0.82, roughness=0.38)
 mat_lamp_glow = make_pigment_mat("RoomLampGlow", metallic=0.0, roughness=0.22, glow_color=(1.0, 0.72, 0.34), glow=2.4)
 mat_jade_glow = make_pigment_mat("RoomJadeGlow", metallic=0.0, roughness=0.30, glow_color=(0.38, 0.92, 0.78), glow=1.35)
 mat_lightbox = make_pigment_mat("PhotoLightboxGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.80, 0.50), glow=0.48)
@@ -303,8 +304,9 @@ def build_room_shell():
     for wy in (2.25, 3.15, 4.05):
         wood.box_t((0.0, wy, -5.52), (2.62, 0.035, 0.045), "442b1d", 0.02)
 
-    # Built-in Antique Curiosity Shelves on back-left & back-right walls
-    book_cols = ["274056", "344d5c", "723d32", "8d6e48", "375248", "4c3b54", "a68452"]
+    # Built-in Antique Curiosity Shelves on back-left & back-right walls (curated books, slipcases & 4 distinct curiosities)
+    book_cols = ["274056", "344d5c", "6e382e", "866844", "344f46", "483850", "997a4b", "2a3542"]
+    curio_idx = 0
     for side in (-1, 1):
         bx = side * 5.45
         bz = -5.15
@@ -312,18 +314,76 @@ def build_room_shell():
             wood.box_t((bx + sx, 3.1, bz), (0.055, 1.75, 0.26), "3d261a", 0.03)
         for sy in (1.42, 2.25, 3.08, 3.92, 4.78):
             wood.box_t((bx, sy, bz), (2.16, 0.05, 0.28), "492f20", 0.03)
-        for sy in (1.47, 2.30, 3.13, 3.97):
-            for bay in (-1.4, 0.0, 1.4):
-                if rng.random() < 0.72:
-                    for k in range(rng.randint(4, 7)):
-                        bh = rng.uniform(0.38, 0.56)
-                        decor.box_t((bx + bay - 0.42 + k * 0.125, sy + bh * 0.5, bz + 0.02),
-                                    (0.048, bh * 0.5, 0.16), rng.choice(book_cols), 0.06)
+        for row_i, sy in enumerate((1.47, 2.30, 3.13, 3.97)):
+            for bay_i, bay in enumerate((-1.4, 0.0, 1.4)):
+                mode_roll = rng.random()
+                if mode_roll < 0.56:
+                    # Varied standing antique volumes with differing heights, thicknesses & gilt spine bands
+                    cursor_x = bx + bay - 0.54
+                    while cursor_x < bx + bay + 0.44:
+                        bw = rng.uniform(0.028, 0.068)
+                        bh = rng.uniform(0.30, 0.58)
+                        bd = rng.uniform(0.13, 0.19)
+                        if cursor_x + bw * 2 > bx + bay + 0.56:
+                            break
+                        cx_b = cursor_x + bw
+                        bcol = rng.choice(book_cols)
+                        byaw = rng.uniform(-0.08, 0.08)
+                        decor.box_t((cx_b, sy + bh * 0.5, bz + 0.02), (bw * 0.92, bh * 0.5, bd), bcol, 0.06, yaw=byaw)
+                        if rng.random() < 0.45:
+                            # Delicate gilt horizontal band across book spine
+                            brass.box_t((cx_b, sy + bh * 0.74, bz + 0.02 + bd), (bw * 0.88, 0.012, 0.006), "c29652", 0.02, yaw=byaw)
+                        cursor_x += bw * 2.0 + rng.uniform(0.004, 0.018)
+                elif mode_roll < 0.72:
+                    # Horizontal stacked thread-bound Chinese slipcases (线装函套) with ivory title slips
+                    stack_y = sy
+                    for s_i in range(rng.randint(3, 5)):
+                        sh = rng.uniform(0.045, 0.068)
+                        sw = rng.uniform(0.24, 0.34)
+                        sd = rng.uniform(0.16, 0.20)
+                        syaw = rng.uniform(-0.10, 0.10)
+                        decor.box_t((bx + bay + rng.uniform(-0.04, 0.04), stack_y + sh * 0.5, bz + 0.02),
+                                    (sw, sh * 0.5, sd), rng.choice(["273b54", "344d46", "5c342b", "463a4f"]), 0.04, yaw=syaw)
+                        decor.box_t((bx + bay, stack_y + sh * 0.5, bz + 0.02 + sd + 0.003),
+                                    (0.07, sh * 0.32, 0.004), "dfd2b8", 0.02, yaw=syaw)
+                        stack_y += sh
                 else:
-                    # Antique porcelain vessel or brass astrolabe orb on shelf
-                    decor.lathe_t((bx + bay, sy, bz + 0.02),
-                                  [(0, 0.10), (0.14, 0.18), (0.34, 0.13), (0.44, 0.07), (0.50, 0.09)],
-                                  14, rng.choice(["7ba69a", "c6a46c", "4a6c82"]))
+                    # 4 Distinct Curated Shelf Curiosities cycling cleanly (zero copy-paste repetition!)
+                    kind = curio_idx % 4
+                    curio_idx += 1
+                    cx_c = bx + bay + rng.uniform(-0.08, 0.08)
+                    if kind == 0:
+                        # 1. Celadon Meiping Vase (梅瓶: broad high shoulder, tapered base)
+                        decor.lathe_t((cx_c, sy, bz + 0.02), [
+                            (0.0, 0.085), (0.04, 0.095), (0.18, 0.125), (0.34, 0.175),
+                            (0.43, 0.155), (0.48, 0.062), (0.53, 0.072), (0.55, 0.056)
+                        ], 20, "7ba69a", smooth=True)
+                    elif kind == 1:
+                        # 2. Yuhuchun Pear-Shaped Bottle (玉壶春瓶: low belly, slender flared neck)
+                        decor.lathe_t((cx_c, sy, bz + 0.02), [
+                            (0.0, 0.092), (0.04, 0.082), (0.15, 0.168), (0.26, 0.142),
+                            (0.36, 0.068), (0.46, 0.058), (0.54, 0.096), (0.56, 0.084)
+                        ], 20, rng.choice(["48687e", "9a7d52"]), smooth=True)
+                    elif kind == 2:
+                        # 3. Miniature Brass Armillary Orb on Walnut Pedestal (浑天仪摆件)
+                        wood.lathe_t((cx_c, sy, bz + 0.02), [(0.0, 0.12), (0.04, 0.11), (0.07, 0.05)], 18, "362016", smooth=True)
+                        brass.rod_t((cx_c, sy + 0.06, bz + 0.02), (cx_c, sy + 0.28, bz + 0.02), 0.015, 0.012, "c49652", 8)
+                        orb_y = sy + 0.30
+                        brass.lathe_t((cx_c, orb_y - 0.05, bz + 0.02), [(0.0, 0.015), (0.05, 0.055), (0.10, 0.015)], 14, "d2a55e", smooth=True)
+                        for ring_a in range(12):
+                            a0 = TAU * ring_a / 12
+                            a1 = TAU * (ring_a + 1) / 12
+                            r_arm = 0.17
+                            brass.rod_t((cx_c + cos(a0) * r_arm, orb_y + sin(a0) * r_arm, bz + 0.02),
+                                        (cx_c + cos(a1) * r_arm, orb_y + sin(a1) * r_arm, bz + 0.02), 0.008, 0.008, "cfa25f", 6)
+                            brass.rod_t((cx_c + cos(a0) * r_arm * 0.84, orb_y, bz + 0.02 + sin(a0) * r_arm * 0.84),
+                                        (cx_c + cos(a1) * r_arm * 0.84, orb_y, bz + 0.02 + sin(a1) * r_arm * 0.84), 0.007, 0.007, "b98a4a", 6)
+                    else:
+                        # 4. Carved Walnut Scroll Jar (画缸) with 2 protruding parchment scrolls
+                        wood.lathe_t((cx_c, sy, bz + 0.02), [(0.0, 0.125), (0.04, 0.132), (0.32, 0.128), (0.34, 0.115)], 20, "42281b", smooth=True)
+                        decor.rod_t((cx_c - 0.03, sy + 0.12, bz + 0.01), (cx_c - 0.09, sy + 0.54, bz + 0.04), 0.032, 0.030, "dfd2b8", 10)
+                        decor.rod_t((cx_c + 0.04, sy + 0.14, bz + 0.03), (cx_c + 0.10, sy + 0.48, bz + 0.01), 0.028, 0.026, "345058", 10)
+                        brass.rod_t((cx_c - 0.09, sy + 0.54, bz + 0.04), (cx_c - 0.095, sy + 0.56, bz + 0.042), 0.016, 0.016, "cfa25f", 8)
 
     # Warm Brass Pendant Chandelier Lights hanging gracefully above the room (creating real warm bokeh!)
     pendant_spots = [(-4.4, 4.35, 1.2), (-2.5, 4.55, -2.5), (2.5, 4.55, -2.5), (0.0, 4.65, 0.65), (4.4, 4.35, 1.2)]
@@ -449,18 +509,50 @@ def build_moyan_exhibit():
     brush.rod_t((dx - 1.62, dy + 0.072, dz + 0.25), (dx - 0.92, dy + 0.082, dz + 0.22), 0.016, 0.012, "c2a06c", 8)
     brush.rod_t((dx - 0.92, dy + 0.082, dz + 0.22), (dx - 0.78, dy + 0.085, dz + 0.21), 0.013, 0.003, "1a1a1e", 8)
 
-    # Animated Lion-Finial ZhuSha Seal Block (separate node for lift-and-stamp animation!)
+    # Animated Sculpted Shoushan Stone Seal with Ruyi-Cloud Finial (separate node for lift-and-stamp animation!)
     sx, sz = dx + 0.96, dz + 0.34
     seal_root = make_empty("ZhuSha_Seal_Block", (sx, dy, sz), root)
     make_empty("Anchor_ZhuSha_Seal_Block", (sx, dy + 0.38, sz))
-    seal = Part("Seal_Carved_Body", seal_root, mat_clay, origin=w(sx, dy, sz))
+    seal = Part("Seal_Carved_Body", seal_root, mat_seal_stone, origin=w(sx, dy, sz))
     seal_b = Part("Seal_Brass_Collar", seal_root, mat_brass, origin=w(sx, dy, sz))
-    seal.box_t((sx, dy + 0.10, sz), (0.08, 0.10, 0.08), "8f2920", 0.03)
-    seal_b.box_t((sx, dy + 0.205, sz), (0.085, 0.012, 0.085), "cfa15e", 0.02)
-    seal.lathe_t((sx, dy + 0.215, sz), [(0, 0.055), (0.04, 0.062), (0.09, 0.035), (0.115, 0.012)], 12, "a83328")
-    # Seal paste box & Celadon teacup
+
+    # Chamfered octagonal-square Shoushan stone pillar shaft (beveled edges, mottled oxblood-cinnabar patina)
+    def add_chamfered_pillar(part, cx, y0, y1, half_w, cham, col):
+        ring_xy = [
+            (-half_w + cham, +half_w), (+half_w - cham, +half_w),
+            (+half_w, +half_w - cham), (+half_w, -half_w + cham),
+            (+half_w - cham, -half_w), (-half_w + cham, -half_w),
+            (-half_w, -half_w + cham), (-half_w, +half_w - cham),
+        ]
+        pts = [w(cx + rx, y0, sz + rz) for rx, rz in ring_xy] + [w(cx + rx, y1, sz + rz) for rx, rz in ring_xy]
+        faces = [tuple(reversed(range(8))), tuple(range(8, 16))]
+        for i in range(8):
+            k = (i + 1) % 8
+            faces.append((i, k, k + 8, i + 8))
+        part.mesh(pts, faces, col, 0.04, smooth=False)
+
+    add_chamfered_pillar(seal, sx, dy + 0.00, dy + 0.016, 0.076, 0.014, "681e17")
+    add_chamfered_pillar(seal, sx, dy + 0.016, dy + 0.168, 0.072, 0.015, "842920")
+    add_chamfered_pillar(seal, sx, dy + 0.168, dy + 0.186, 0.065, 0.014, "6e2119")  # stepped carved waist (束腰)
+    add_chamfered_pillar(seal_b, sx, dy + 0.186, dy + 0.198, 0.074, 0.015, "c49854")  # delicate brass inlay collar
+    add_chamfered_pillar(seal, sx, dy + 0.198, dy + 0.214, 0.068, 0.014, "8e3024")  # upper finial plinth
+    # Sculpted Ruyi-Cloud Arched Finial (如意云头印钮): twin curved haunches + rounded cloud crest
+    seal.rod_t((sx - 0.032, dy + 0.212, sz), (sx - 0.022, dy + 0.268, sz), 0.020, 0.015, "943326", 12, smooth=True)
+    seal.rod_t((sx + 0.032, dy + 0.212, sz), (sx + 0.022, dy + 0.268, sz), 0.020, 0.015, "943326", 12, smooth=True)
+    seal.rod_t((sx - 0.026, dy + 0.264, sz), (sx + 0.026, dy + 0.264, sz), 0.016, 0.016, "9c382a", 12, smooth=True)
+    seal.lathe_t((sx, dy + 0.254, sz), [
+        (0.0, 0.018), (0.016, 0.034), (0.034, 0.038), (0.048, 0.026), (0.056, 0.008)
+    ], 20, "a03a2c", 0.03, smooth=True)
+
+    # Companion Celadon Porcelain Cinnabar Seal-Paste Box (印泥盒) beside the seal + Celadon Teacup
     cup = Part("Study_Celadon_Cup", root, mat_celadon, origin=w(dx, dy, dz))
+    paste = Part("Study_Seal_Paste_Rim", root, mat_seal_stone, origin=w(dx, dy, dz))
     tea = Part("Study_Tea_Surface", root, mat_tea, origin=w(dx, dy, dz))
+    px_box, pz_box = dx + 1.20, dz + 0.36
+    cup.lathe_t((px_box, dy, pz_box), [
+        (0.0, 0.072), (0.015, 0.095), (0.045, 0.102), (0.062, 0.092), (0.076, 0.065), (0.082, 0.018)
+    ], 24, "94b8ac", 0.02, smooth=True)
+    paste.lathe_t((px_box, dy + 0.038, pz_box), [(0.0, 0.103), (0.009, 0.103)], 24, "8f2920", 0.01, smooth=True)
     tx, tz = dx + 0.98, dz - 0.34
     cup.lathe_t((tx, dy, tz), [(0, 0.13), (0.02, 0.19), (0.038, 0.20)], 22, "90b5a8")
     cup.lathe_t((tx, dy + 0.025, tz), [(0, 0.085), (0.06, 0.13), (0.16, 0.175)], 22, "a4c6ba")
@@ -571,14 +663,19 @@ def build_atlas_pedestal():
     ped = Part("Atlas_Pedestal_Wood", root, mat_wood, origin=w(ax, ay, az))
     brass = Part("Atlas_Pedestal_Brass", root, mat_brass, origin=w(ax, ay, az))
 
-    # Sculpted rosewood octagonal museum display table (top y = 0.92, radius = 1.56m)
+    # High-subdivision (64-seg smooth) sculpted rosewood museum display pedestal with beveled moldings
     ped.lathe_t((ax, 0.0, az), [
-        (0.0, 0.95), (0.08, 0.92), (0.16, 0.58), (0.64, 0.52),
-        (0.76, 1.36), (0.86, 1.56), (0.92, 1.54),
-    ], 16, "362016", smooth=False)
-    # Recessed brass inlay collar & gallery rim around table top
-    brass.lathe_t((ax, 0.87, az), [(0.0, 1.575), (0.055, 1.575), (0.06, 1.52)], 32, "cfa25f", smooth=True)
-    brass.lathe_t((ax, 0.06, az), [(0.0, 0.96), (0.04, 0.96)], 16, "b3884c", smooth=False)
+        (0.0, 0.96), (0.02, 0.96), (0.06, 0.93), (0.11, 0.86), (0.17, 0.58),
+        (0.24, 0.52), (0.58, 0.50), (0.68, 0.56), (0.76, 1.32), (0.81, 1.46),
+        (0.85, 1.54), (0.89, 1.56), (0.915, 1.545), (0.925, 1.515),
+    ], 64, "362016", 0.012, smooth=True)
+    # Brushed antique brass beveled gallery rim & stepped plinth collar (64-seg smooth, zero jagged edges!)
+    brass.lathe_t((ax, 0.865, az), [
+        (0.0, 1.545), (0.012, 1.572), (0.036, 1.578), (0.052, 1.568), (0.062, 1.532), (0.056, 1.505)
+    ], 64, "c29654", 0.012, smooth=True)
+    brass.lathe_t((ax, 0.052, az), [
+        (0.0, 0.945), (0.012, 0.962), (0.032, 0.962), (0.044, 0.942)
+    ], 64, "ab8248", 0.012, smooth=True)
 
 
 # =============================================================================
@@ -605,17 +702,17 @@ def build_river_terrarium():
     # Recessed dark base bed inside the brass-framed diorama box (1.16 x 1.26)
     cab.box_t((rx, 1.07, rz), (1.14, 0.03, 1.24), "121c24", 0.02, yaw=yaw)
 
-    # Slender antique brass corner pillars & top gallery rails framing the miniature Jiangnan canal!
+    # Sleek antique brass museum corner muntins & slim top gallery rails framing the miniature Jiangnan canal!
     hw, hd, hh = 1.15, 1.25, 0.88
     for sx in (-hw, hw):
         for sz in (-hd, hd):
-            brass.rod_t(pt(sx, 0.02, sz), pt(sx, hh, sz), 0.024, 0.024, "d4a762", 8)
-            brass.lathe_t(pt(sx, hh, sz), [(0, 0.038), (0.045, 0.042), (0.09, 0.012)], 10, "e6be72")
-    # Top brass gallery rails
-    brass.box_t(pt(0, hh, -hd), (hw, 0.018, 0.018), "d4a762", yaw=yaw)
-    brass.box_t(pt(0, hh, +hd), (hw, 0.018, 0.018), "d4a762", yaw=yaw)
-    brass.box_t(pt(-hw, hh, 0), (0.018, 0.018, hd), "d4a762", yaw=yaw)
-    brass.box_t(pt(+hw, hh, 0), (0.018, 0.018, hd), "d4a762", yaw=yaw)
+            brass.rod_t(pt(sx, 0.02, sz), pt(sx, hh, sz), 0.014, 0.014, "c29654", 12)
+            brass.lathe_t(pt(sx, hh, sz), [(0, 0.020), (0.028, 0.022), (0.056, 0.007)], 12, "cfa460", smooth=True)
+    # Slim top brass gallery rails
+    brass.box_t(pt(0, hh, -hd), (hw, 0.010, 0.010), "c29654", yaw=yaw)
+    brass.box_t(pt(0, hh, +hd), (hw, 0.010, 0.010), "c29654", yaw=yaw)
+    brass.box_t(pt(-hw, hh, 0), (0.010, 0.010, hd), "c29654", yaw=yaw)
+    brass.box_t(pt(+hw, hh, 0), (0.010, 0.010, hd), "c29654", yaw=yaw)
     # Ultra-clear glass side panels (open top for unobstructed angled diorama inspection!)
     glass.box_t(pt(-hw, hh * 0.5, 0), (0.006, hh * 0.48, hd - 0.02), "cff6ef", 0.0, yaw=yaw)
     glass.box_t(pt(+hw, hh * 0.5, 0), (0.006, hh * 0.48, hd - 0.02), "cff6ef", 0.0, yaw=yaw)
