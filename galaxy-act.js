@@ -166,30 +166,75 @@ export function buildGalaxyAct(dpr = 1) {
   });
   galaxyDisk.add(new THREE.Points(cloudGeo, cloudMat));
 
-  // Restrained, refined galactic core glow (no gaudy cross-star lens flare!)
-  const coreCvs = document.createElement('canvas');
-  coreCvs.width = coreCvs.height = 128;
-  const cctx = coreCvs.getContext('2d');
-  const cg = cctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  cg.addColorStop(0.0, 'rgba(255, 246, 218, 0.92)');
-  cg.addColorStop(0.16, 'rgba(255, 218, 152, 0.56)');
-  cg.addColorStop(0.45, 'rgba(210, 165, 118, 0.16)');
-  cg.addColorStop(1.0, 'rgba(180, 140, 100, 0.0)');
-  cctx.fillStyle = cg;
-  cctx.fillRect(0, 0, 128, 128);
-  const coreTex = new THREE.CanvasTexture(coreCvs);
-  const coreSprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: coreTex,
-      color: 0xffe2b0,
-      transparent: true,
-      opacity: 0.44,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  coreSprite.scale.set(4.6, 4.6, 1);
-  galaxyDisk.add(coreSprite);
+  // Restrained, refined GLSL galactic core nebula glow (multi-exponential decay + FBM wisps, zero hard disc!)
+  const coreMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float n2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        for (int i = 0; i < 4; i++) {
+          v += a * n2(p);
+          p = p * 2.08 + vec2(1.7, -1.3);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 centered = vUv - 0.5;
+        float d = length(centered);
+        if (d > 0.495) discard;
+
+        float fade = smoothstep(0.49, 0.08, d);
+        float expProfile = exp(-d * d * 32.0) * 0.60 + exp(-d * d * 7.2) * 0.24 + exp(-d * d * 2.4) * 0.09;
+        float wisp = fbm(centered * 5.2 + vec2(uTime * 0.015, -uTime * 0.012));
+        float wispMod = mix(0.76, 1.24, wisp);
+
+        vec3 coreCol = vec3(1.0, 0.84, 0.56);
+        vec3 midViolet = vec3(0.32, 0.16, 0.40);
+        vec3 outerIndigo = vec3(0.09, 0.16, 0.38);
+
+        vec3 col = mix(outerIndigo, midViolet, smoothstep(0.42, 0.14, d));
+        col = mix(col, coreCol, smoothstep(0.20, 0.02, d));
+        float alpha = clamp(expProfile * fade * wispMod * 0.62, 0.0, 1.0);
+        if (alpha <= 0.002) discard;
+
+        gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const coreMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), coreMat);
+  galaxyDisk.add(coreMesh);
 
   // -------------------------------------------------------------------------
   // 3. 360° Deep-Space Celestial Sphere & 3D Galactic Halo (4,600 stars)
@@ -438,6 +483,7 @@ export function buildGalaxyAct(dpr = 1) {
     starsMat.uniforms.uTime.value = elapsed;
     deepMat.uniforms.uTime.value = elapsed;
     clMat.uniforms.uTime.value = elapsed;
+    coreMat.uniforms.uTime.value = elapsed;
     starCoreMat.uniforms.uTime.value = elapsed;
     astroRingMat.uniforms.uTime.value = elapsed;
 
@@ -455,6 +501,7 @@ export function buildGalaxyAct(dpr = 1) {
     }
 
     if (camera) {
+      coreMesh.lookAt(camera.position);
       starCoreMesh.lookAt(camera.position);
     }
   }

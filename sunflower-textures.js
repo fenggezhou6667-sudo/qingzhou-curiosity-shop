@@ -18,10 +18,10 @@ export function makeSinglePetalTexture() {
   const cx = W * 0.5;
   // Single vertical rounded-oval-lanceolate petal from base (y=502, v~0) to soft rounded tip (y=14, v~1)
   const grad = ctx.createLinearGradient(0, 502, 0, 14);
-  grad.addColorStop(0.0, '#cc7208');
-  grad.addColorStop(0.22, '#f4b014');
-  grad.addColorStop(0.62, '#ffd626');
-  grad.addColorStop(1.0, '#ffec68');
+  grad.addColorStop(0.0, '#8a4709');
+  grad.addColorStop(0.24, '#c97e18');
+  grad.addColorStop(0.64, '#e4a932');
+  grad.addColorStop(1.0, '#f0c966');
 
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -56,8 +56,8 @@ export function makeSinglePetalTexture() {
   }
 
   // Soft sunlit impasto highlight along petal bellies
-  ctx.strokeStyle = 'rgba(255, 250, 198, 0.36)';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(255, 240, 190, 0.22)';
+  ctx.lineWidth = 2.2;
   for (const hOff of [-0.14, 0.15]) {
     ctx.beginPath();
     ctx.moveTo(cx + hOff * 30, 455);
@@ -137,10 +137,10 @@ export function makeSunflowerLeafTexture() {
 
   // Broad lush warm-dusk heart-shaped sunflower leaf from stem base (128, 244) to tip (128, 16)
   const grad = ctx.createLinearGradient(0, 244, 0, 14);
-  grad.addColorStop(0.0, '#214222');
-  grad.addColorStop(0.45, '#36622b');
-  grad.addColorStop(0.84, '#528034');
-  grad.addColorStop(1.0, '#789e40');
+  grad.addColorStop(0.0, '#142419');
+  grad.addColorStop(0.45, '#223824');
+  grad.addColorStop(0.84, '#374c2c');
+  grad.addColorStop(1.0, '#4b5c34');
 
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -153,7 +153,7 @@ export function makeSunflowerLeafTexture() {
   ctx.fill();
 
   // Central midrib & lateral veins
-  ctx.strokeStyle = 'rgba(154, 192, 98, 0.56)';
+  ctx.strokeStyle = 'rgba(116, 148, 82, 0.42)';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
   ctx.moveTo(128, 244);
@@ -161,7 +161,7 @@ export function makeSunflowerLeafTexture() {
   ctx.stroke();
 
   ctx.lineWidth = 1.8;
-  ctx.strokeStyle = 'rgba(136, 174, 86, 0.44)';
+  ctx.strokeStyle = 'rgba(98, 130, 68, 0.32)';
   for (let i = 0; i < 4; i++) {
     const y0 = 200 - i * 40;
     const spread = 66 - i * 11;
@@ -200,10 +200,10 @@ export function makeMeadowGrassTexture() {
     const w = 9 + rnd() * 6;
 
     const grad = ctx.createLinearGradient(bx, 256, bx + sway, 256 - h);
-    grad.addColorStop(0.0, '#1a351e');
-    grad.addColorStop(0.45, '#345e29');
-    grad.addColorStop(0.82, '#628533');
-    grad.addColorStop(1.0, '#c9ab42'); // lush sunlit golden blade tip!
+    grad.addColorStop(0.0, '#142419');
+    grad.addColorStop(0.45, '#223824');
+    grad.addColorStop(0.82, '#374c2c');
+    grad.addColorStop(1.0, '#8a7c3e');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -214,11 +214,11 @@ export function makeMeadowGrassTexture() {
     ctx.fill();
   }
 
-  // Two delicate sunlit meadow seed spikes among the blades
+  // Two delicate muted wheat-gold meadow seed spikes among the blades
   for (const fx of [88, 174]) {
-    ctx.fillStyle = 'rgba(244, 198, 86, 0.85)';
+    ctx.fillStyle = 'rgba(216, 168, 76, 0.62)';
     ctx.beginPath();
-    ctx.arc(fx, 86 + rnd() * 26, 4.2, 0, Math.PI * 2);
+    ctx.arc(fx, 86 + rnd() * 26, 3.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -234,8 +234,8 @@ export function makeMeadowGroundTexture() {
   cvs.width = cvs.height = S;
   const ctx = cvs.getContext('2d');
 
-  // Rich neutral-warm textured canvas multiplier so terrain vertexColors keep exact meadow/path palette!
-  ctx.fillStyle = '#cfcfcf';
+  // Rich neutral-warm textured canvas multiplier anchored in Blue-Hour twilight shadow
+  ctx.fillStyle = '#b2afa6';
   ctx.fillRect(0, 0, S, S);
 
   let seed = 51923;
@@ -255,9 +255,9 @@ export function makeMeadowGroundTexture() {
     ctx.fill();
   }
 
-  // Tiny scattered fallen golden sunflower petal dabs
+  // Tiny scattered fallen dusk-gold sunflower petal dabs
   for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = 'rgba(242, 185, 76, 0.22)';
+    ctx.fillStyle = 'rgba(212, 152, 62, 0.18)';
     ctx.save();
     ctx.translate(rnd() * S, rnd() * S);
     ctx.rotate(rnd() * Math.PI);

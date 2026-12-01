@@ -61,9 +61,13 @@ const state = {
   targetGalaxyPitch: 0.46,
   targetGalaxyDist: window.innerWidth < 720 ? 23.2 : 18.8,
 
-  // Act II Sunflower meadow walk & parallax
+  // Act II Sunflower meadow walk, drag-orbit & parallax
   sunflowerWalk: 0.0,
   targetSunflowerWalk: 0.0,
+  sunflowerYaw: 0.0,
+  targetSunflowerYaw: 0.0,
+  sunflowerPitch: 0.0,
+  targetSunflowerPitch: 0.0,
 
   // Act III Miniature Inspect camera orbit
   inspectYaw: 0.16,
@@ -386,18 +390,31 @@ function bindRoomProceduralTextures() {
     }
   }
 
-  // 6. Crystal-clear glass for Terrarium & Herbarium Lid (ZERO cloudy haze!)
-  for (const gName of ['GlassCase', 'TerrariumGlass', 'HerbariumGlass', 'Glass_Clear']) {
-    const gMat = materialsByName.get(gName);
-    if (gMat) {
-      gMat.transparent = true;
-      gMat.opacity = 0.16;
-      gMat.roughness = 0.08;
-      gMat.metalness = 0.1;
-      gMat.depthWrite = false;
-      gMat.color.setHex(0xdcf4ff);
-      gMat.needsUpdate = true;
+  // 6. Crystal-clear physical vitrine & terrarium glass with delicate specular rim reflection
+  const glassNames = new Set(['GlassCase', 'TerrariumGlass', 'HerbariumGlass', 'Glass_Clear']);
+  const physGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdff5ff,
+    transparent: true,
+    opacity: 0.14,
+    roughness: 0.06,
+    metalness: 0.05,
+    reflectivity: 0.9,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    depthWrite: false,
+    envMapIntensity: 1.35
+  });
+  physGlassMat.name = 'GlassCasePhysical';
+  roomAct.group.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map((m) => (glassNames.has(m?.name) ? physGlassMat : m));
+    } else if (glassNames.has(obj.material.name)) {
+      obj.material = physGlassMat;
     }
+  });
+  for (const gName of glassNames) {
+    materialsByName.set(gName, physGlassMat);
   }
 }
 
@@ -704,12 +721,12 @@ function applyActAtmosphere(act) {
   roomAct.group.visible = (act === 'room');
 
   if (act === 'galaxy') {
-    scene.background.setHex(0x03060e);
+    scene.background.setHex(0x050712);
     scene.fog = null;
     globalAmbient.color.setHex(0x88a2cc);
-    globalAmbient.intensity = 0.25;
-    bloomPass.strength = 0.40;
-    bloomPass.threshold = 0.80;
+    globalAmbient.intensity = 0.26;
+    bloomPass.strength = 0.36;
+    bloomPass.threshold = 0.82;
     renderer.toneMappingExposure = 1.06;
   } else if (act === 'horizon') {
     scene.background.setHex(0x02050c);
@@ -720,14 +737,14 @@ function applyActAtmosphere(act) {
     bloomPass.threshold = 0.74;
     renderer.toneMappingExposure = 1.08;
   } else if (act === 'sunflower') {
-    scene.background.setHex(0x281730);
-    // Warm amber-plum atmospheric sunset depth (never grey!)
-    scene.fog = new THREE.FogExp2(0x3a2034, 0.0085);
-    globalAmbient.color.setHex(0xefb49a);
-    globalAmbient.intensity = 0.42;
-    bloomPass.strength = 0.36;
-    bloomPass.threshold = 0.82;
-    renderer.toneMappingExposure = 1.12;
+    scene.background.setHex(0x160f22);
+    // Blue-Hour dusk twilight fog harmonizing Act II shadow black levels with Acts I & III
+    scene.fog = new THREE.FogExp2(0x1d1328, 0.0095);
+    globalAmbient.color.setHex(0x8878a4);
+    globalAmbient.intensity = 0.24;
+    bloomPass.strength = 0.30;
+    bloomPass.threshold = 0.84;
+    renderer.toneMappingExposure = 1.04;
   } else {
     // ACT III ROOM: ZERO GREY FOG! Crisp dark-walnut high-contrast gallery lighting!
     scene.background.setHex(0x09070b);
@@ -854,8 +871,8 @@ function updateSpatialMarkers() {
       return;
     }
     activeIds.add(id);
-    const sx = (projVec.x * 0.5 + 0.5) * w;
-    const sy = (-projVec.y * 0.5 + 0.5) * h;
+    const sx = clamp((projVec.x * 0.5 + 0.5) * w, 84, Math.max(84, w - 84));
+    const sy = clamp((-projVec.y * 0.5 + 0.5) * h, 94, Math.max(94, h - 84));
     el.hidden = false;
     el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
     el.style.opacity = '1';
@@ -870,7 +887,7 @@ const beaconPinVec = new THREE.Vector3();
       beaconPinVec.y += 0.72;
       placePin('planet', beaconPinVec, '清舟星', '跃迁穿云降落', () => startCloudBreakDive());
     } else if (state.act === 'sunflower') {
-      placePin('cottage', new THREE.Vector3(0.0, 6.85, -17.2), '清舟杂货铺', '随萤火虫入屋', () => startEnterRoomTransition());
+      placePin('cottage', new THREE.Vector3(0.0, 4.45, -15.4), '清舟杂货铺', '随萤火虫入屋', () => startEnterRoomTransition());
     } else if (state.act === 'room' && !state.focusedExhibit) {
       const pinOffsets = {
         photo: new THREE.Vector3(-4.15, 2.20, 1.32),
@@ -897,13 +914,28 @@ const beaconPinVec = new THREE.Vector3();
 /* =========================================================================
    7. TRANSITIONS & ACT / EXHIBIT NAVIGATION
    ========================================================================= */
-function getSunflowerCameraPose(walk, ptrX = 0, ptrY = 0) {
-  const z = 9.2 - walk * 17.5;
+function getSunflowerCameraPose(walk, ptrX = 0, ptrY = 0, yaw = 0, pitch = 0) {
+  const z = 9.4 - walk * 17.5;
   const cx = sunflowerAct.pathCenterX(z);
   const gy = sunflowerAct.groundY(cx, z);
-  const pos = new THREE.Vector3(cx + ptrX * 0.55, gy + 1.95 + ptrY * 0.25, z);
+  const xOffset = -0.85 * (1.0 - walk);
+  const pos = new THREE.Vector3(cx + xOffset + ptrX * 0.42, gy + 1.95 + ptrY * 0.22, z);
   const lookZ = Math.max(-18.5, z - 16.0);
-  const look = new THREE.Vector3(sunflowerAct.pathCenterX(lookZ) * 0.5 + ptrX * 0.3, 2.35 + ptrY * 0.2, lookZ);
+  const baseLook = new THREE.Vector3(sunflowerAct.pathCenterX(lookZ) * 0.5 + ptrX * 0.25, 2.35 + ptrY * 0.18, lookZ);
+  if (Math.abs(yaw) < 1e-4 && Math.abs(pitch) < 1e-4) {
+    return { pos, look: baseLook };
+  }
+  const baseDir = baseLook.sub(pos);
+  const baseDist = baseDir.length();
+  const baseYaw = Math.atan2(baseDir.x, baseDir.z);
+  const basePitch = Math.asin(clamp(baseDir.y / baseDist, -0.95, 0.95));
+  const yAng = baseYaw - yaw;
+  const pAng = clamp(basePitch + pitch, -0.45, 0.75);
+  const look = new THREE.Vector3(
+    pos.x + Math.sin(yAng) * Math.cos(pAng) * baseDist,
+    pos.y + Math.sin(pAng) * baseDist,
+    pos.z + Math.cos(yAng) * Math.cos(pAng) * baseDist
+  );
   return { pos, look };
 }
 
@@ -1059,7 +1091,7 @@ async function goAct(act, instant = false) {
   state.previewExitRoom = -1;
   state.act = act;
   if (act !== 'room') state.focusedExhibit = null;
-  setCameraFov(44);
+  setCameraFov(act === 'room' && !state.focusedExhibit ? 52 : 44);
   clearTransitionVeil();
   applyActAtmosphere(act);
   if (act === 'galaxy') {
@@ -1073,8 +1105,12 @@ async function goAct(act, instant = false) {
   } else if (act === 'sunflower') {
     state.sunflowerWalk = 0;
     state.targetSunflowerWalk = 0;
+    state.sunflowerYaw = 0;
+    state.targetSunflowerYaw = 0;
+    state.sunflowerPitch = 0;
+    state.targetSunflowerPitch = 0;
     sunflowerAct.setDoorOpen(0, true);
-    const pose = getSunflowerCameraPose(0, 0, 0);
+    const pose = getSunflowerCameraPose(0, 0, 0, 0, 0);
     camPos.copy(pose.pos);
     camLook.copy(pose.look);
   } else if (act === 'room') {
@@ -1098,6 +1134,7 @@ async function goAct(act, instant = false) {
 function focusExhibit(id, instant = false) {
   if (!id) {
     state.focusedExhibit = null;
+    document.activeElement?.blur?.();
     playWoodTapSound();
     if (instant) {
       camPos.copy(ROOM_OVERVIEW_POS);
@@ -1198,6 +1235,9 @@ canvas.addEventListener('pointermove', (e) => {
     if (state.act === 'galaxy') {
       state.targetGalaxyYaw -= dx * 0.0052;
       state.targetGalaxyPitch = clamp(state.targetGalaxyPitch + dy * 0.0042, 0.08, 1.32);
+    } else if (state.act === 'sunflower') {
+      state.targetSunflowerYaw = clamp(state.targetSunflowerYaw - dx * 0.0042, -0.78, 0.78);
+      state.targetSunflowerPitch = clamp(state.targetSunflowerPitch + dy * 0.0035, -0.22, 0.42);
     } else if (state.act === 'room' && state.focusedExhibit) {
       const ex = getExhibitById(state.focusedExhibit);
       if (ex) {
@@ -1213,7 +1253,7 @@ canvas.addEventListener('pointermove', (e) => {
     const hit = pickUnderPointer(e.clientX, e.clientY);
     state.hoveredObjectName = hit?.userData?.__qzInteractiveName || null;
     state.hoveredExhibit = hit?.userData?.__qzExhibitId || null;
-    canvas.style.cursor = hit ? 'pointer' : (state.act === 'galaxy' || state.focusedExhibit ? 'grab' : 'default');
+    canvas.style.cursor = hit ? 'pointer' : (state.act === 'galaxy' || state.act === 'sunflower' || state.focusedExhibit ? 'grab' : 'default');
   }
 });
 
@@ -1632,7 +1672,8 @@ function applyDiveFrame(p, startPos, startLook, elapsed, dt) {
 
 function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = 44 + 8 * Math.pow(Math.sin(pEnter * Math.PI), 1.2);
+  const fovBase = pEnter < 0.54 ? 44 : THREE.MathUtils.lerp(44, 52, smoothstepJS(0.54, 1.0, pEnter));
+  const fov = fovBase + 8 * Math.pow(Math.sin(pEnter * Math.PI), 1.2) * (1.0 - smoothstepJS(0.75, 1.0, pEnter));
   const doorOpen = clamp(pEnter / 0.30, 0, 1);
 
   // Follow the stone garden path all the way up the steps and 0.53m INSIDE the open cottage doorway!
@@ -1756,7 +1797,7 @@ function renderRiseFrame(p, startPos, startLook, targetPos, targetLook, elapsed,
 
 function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = 44;
+  const fov = THREE.MathUtils.lerp(52, 44, smoothstepJS(0.10, 0.72, p));
 
   // Outgoing Curiosity Room: light gentle step back
   const outT = smoothstepJS(0.0, 0.70, p);
@@ -1810,7 +1851,6 @@ function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
 
 function renderCrossJumpFrame(p, sourceAct, targetAct, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = 44;
 
   // Outgoing act subtle forward drift
   const outT = smoothstepJS(0.0, 0.72, p);
@@ -1819,6 +1859,9 @@ function renderCrossJumpFrame(p, sourceAct, targetAct, startPos, startLook, elap
 
   // Target act Micro Dolly-In starting from 0.18 through 1.00 (100% symmetrical both ways!)
   const dollyT = easeOutCubic(clamp((p - 0.18) / 0.82, 0, 1));
+  const fov = targetAct === 'room'
+    ? THREE.MathUtils.lerp(44, 52, dollyT)
+    : (sourceAct === 'room' ? THREE.MathUtils.lerp(52, 44, smoothstepJS(0.18, 0.72, p)) : 44);
   let toPos = _vRoomPos;
   let toLook = _vRoomLook;
   if (targetAct === 'room') {
@@ -1964,9 +2007,11 @@ function animate() {
       if (p >= 1) {
         state.act = 'room';
         state.focusedExhibit = null;
+        state.sunflowerYaw = state.targetSunflowerYaw = 0;
+        state.sunflowerPitch = state.targetSunflowerPitch = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(44);
+        setCameraFov(52);
         clearTransitionVeil();
         applyActAtmosphere('room');
         syncHudUI();
@@ -1980,6 +2025,8 @@ function animate() {
       if (p >= 1) {
         state.act = 'sunflower';
         state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
+        state.sunflowerYaw = state.targetSunflowerYaw = 0;
+        state.sunflowerPitch = state.targetSunflowerPitch = 0;
         sunflowerAct.setDoorOpen(0, true);
         state.transitionTargetAct = null;
         state.transition = null;
@@ -1997,9 +2044,11 @@ function animate() {
       if (p >= 1) {
         state.act = tr.targetAct;
         if (tr.targetAct !== 'room') state.focusedExhibit = null;
+        state.sunflowerYaw = state.targetSunflowerYaw = 0;
+        state.sunflowerPitch = state.targetSunflowerPitch = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(44);
+        setCameraFov((tr.targetAct === 'room' && !state.focusedExhibit) ? 52 : 44);
         clearTransitionVeil();
         applyActAtmosphere(tr.targetAct);
         syncHudUI();
@@ -2010,7 +2059,12 @@ function animate() {
   }
 
   // --- B. NORMAL PER-ACT SMOOTH CAMERA ---
-  setCameraFov(44);
+  const targetFov = (state.act === 'room' && !state.focusedExhibit) ? 52 : 44;
+  if (Math.abs(camera.fov - targetFov) > 0.02) {
+    setCameraFov(camera.fov + (targetFov - camera.fov) * Math.min(1, dt * 6.5));
+  } else {
+    setCameraFov(targetFov);
+  }
   const damp = Math.min(1, dt * 6.5);
   if (state.act === 'galaxy') {
     state.galaxyYaw += (state.targetGalaxyYaw - state.galaxyYaw) * damp;
@@ -2026,7 +2080,9 @@ function animate() {
     camLook.lerp(new THREE.Vector3(0.0, 0.0, 0.0), damp);
   } else if (state.act === 'sunflower') {
     state.sunflowerWalk += (state.targetSunflowerWalk - state.sunflowerWalk) * damp;
-    const pose = getSunflowerCameraPose(state.sunflowerWalk, state.smoothPtrX, state.smoothPtrY);
+    state.sunflowerYaw += (state.targetSunflowerYaw - state.sunflowerYaw) * damp;
+    state.sunflowerPitch += (state.targetSunflowerPitch - state.sunflowerPitch) * damp;
+    const pose = getSunflowerCameraPose(state.sunflowerWalk, state.smoothPtrX, state.smoothPtrY, state.sunflowerYaw, state.sunflowerPitch);
     camPos.lerp(pose.pos, damp);
     camLook.lerp(pose.look, damp);
   } else if (state.act === 'room') {

@@ -6,8 +6,8 @@ import { createMiniWishLanternMesh } from './river-water.js';
  * Each exhibit supports smooth damped fly-in, drag-to-orbit inspection, scroll zoom,
  * dedicated 3-point macro lighting (ZERO grey fog!), and bespoke physical awakening animations.
  */
-export const ROOM_OVERVIEW_POS = new THREE.Vector3(0.0, 3.65, 7.65);
-export const ROOM_OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.48, -0.85);
+export const ROOM_OVERVIEW_POS = new THREE.Vector3(0.0, 4.05, 9.25);
+export const ROOM_OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.42, -0.55);
 
 export const ROOM_EXHIBITS = [
   {
@@ -97,12 +97,12 @@ export const ROOM_EXHIBITS = [
     name: '江南夜河箱',
     eyebrow: 'MINIATURE 05 · NIGHT CANAL TERRARIUM',
     title: '微缩夜河景箱 · 归舟放灯',
-    target: new THREE.Vector3(4.52, 1.32, 1.32),
-    defaultYaw: -0.06,
-    defaultPitch: 0.56,
-    defaultDist: 2.52,
-    minYaw: -1.55,
-    maxYaw: 0.85,
+    target: new THREE.Vector3(4.72, 1.30, 1.36),
+    defaultYaw: -0.42,
+    defaultPitch: 0.64,
+    defaultDist: 2.42,
+    minYaw: -1.15,
+    maxYaw: 0.25,
     minPitch: 0.16,
     maxPitch: 1.05,
     minDist: 1.48,

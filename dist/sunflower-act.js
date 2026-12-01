@@ -61,44 +61,44 @@ export function buildSunflowerAct(dpr = 1) {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.1, 1.0);
 
-        // Rich Makoto Shinkai golden-violet twilight sunset palette
-        vec3 zenith = vec3(0.05, 0.04, 0.16);
-        vec3 violet = vec3(0.22, 0.11, 0.34);
-        vec3 rose   = vec3(0.62, 0.25, 0.36);
-        vec3 amber  = vec3(0.92, 0.48, 0.24);
-        vec3 gold   = vec3(0.98, 0.78, 0.42);
+        // Unified Blue-Hour Twilight Sky Palette (synchronized 1:1 with Act III back window!)
+        vec3 zenith = vec3(0.032, 0.038, 0.125);
+        vec3 violet = vec3(0.14, 0.085, 0.24);
+        vec3 rose   = vec3(0.42, 0.18, 0.30);
+        vec3 amber  = vec3(0.76, 0.38, 0.24);
+        vec3 gold   = vec3(0.88, 0.56, 0.30);
 
-        vec3 col = mix(gold, amber, smoothstep(0.0, 0.09, h));
-        col = mix(col, rose, smoothstep(0.07, 0.22, h));
-        col = mix(col, violet, smoothstep(0.18, 0.42, h));
-        col = mix(col, zenith, smoothstep(0.38, 0.78, h));
+        vec3 col = mix(gold, amber, smoothstep(0.0, 0.08, h));
+        col = mix(col, rose, smoothstep(0.06, 0.22, h));
+        col = mix(col, violet, smoothstep(0.18, 0.44, h));
+        col = mix(col, zenith, smoothstep(0.40, 0.80, h));
 
-        // Setting sun glow just off-left behind the distant cottage hills
-        vec3 sunDir = normalize(vec3(-0.24, 0.075, -0.97));
+        // Restrained silky low-horizon sunset afterglow behind distant hills (zero blown-out white blob!)
+        vec3 sunDir = normalize(vec3(-0.28, 0.04, -0.96));
         float sunDot = max(0.0, dot(d, sunDir));
-        col += vec3(0.98, 0.62, 0.28) * pow(sunDot, 12.0) * 0.36;
-        col += vec3(1.00, 0.88, 0.62) * pow(sunDot, 72.0) * 0.48;
+        col += vec3(0.95, 0.52, 0.26) * pow(sunDot, 8.0) * 0.22;
+        col += vec3(1.00, 0.78, 0.48) * pow(sunDot, 36.0) * 0.20;
 
-        // Soft painted sunset cloud ribbons catching golden under-light
+        // Soft painted twilight cloud ribbons catching ember-rose under-light
         if (h > 0.02) {
-          vec2 cuv = d.xz / (h + 0.22) * 0.95 + vec2(uTime * 0.008, 0.0);
+          vec2 cuv = d.xz / (h + 0.24) * 0.95 + vec2(uTime * 0.008, 0.0);
           float c = n2(cuv * 2.2) * 0.62 + n2(cuv * 4.8 + vec2(2.1, -1.4)) * 0.38;
           float cloudBand = smoothstep(0.50, 0.82, c) * smoothstep(0.02, 0.12, h) * smoothstep(0.62, 0.18, h);
-          vec3 cloudTint = mix(vec3(0.32, 0.16, 0.36), vec3(0.98, 0.66, 0.38), pow(sunDot, 2.2) * 0.72 + (1.0 - h) * 0.35);
-          col = mix(col, cloudTint, cloudBand * 0.58);
+          vec3 cloudTint = mix(vec3(0.18, 0.10, 0.28), vec3(0.82, 0.48, 0.36), pow(sunDot, 2.2) * 0.65 + (1.0 - h) * 0.32);
+          col = mix(col, cloudTint, cloudBand * 0.52);
         }
 
-        // Pinpoint evening stars sparkling in the violet zenith
-        if (h > 0.16) {
-          vec2 starCell = vec2(atan(d.x, d.z) * 58.0, asin(d.y) * 58.0);
+        // Pinpoint evening stars emerging across the twilight dome down to h > 0.12
+        if (h > 0.12) {
+          vec2 starCell = vec2(atan(d.x, d.z) * 62.0, asin(d.y) * 62.0);
           vec2 g = floor(starCell);
           vec2 f = fract(starCell) - 0.5;
           float st = hash21(g);
-          if (st > 0.972) {
+          if (st > 0.970) {
             vec2 jitter = vec2(hash21(g + 3.7), hash21(g + 11.9)) * 0.42 - 0.21;
-            float pinpoint = exp(-dot(f - jitter, f - jitter) * 140.0);
+            float pinpoint = exp(-dot(f - jitter, f - jitter) * 145.0);
             float tw = 0.55 + 0.45 * sin(uTime * 2.2 + st * 400.0);
-            col += vec3(0.98, 0.94, 1.0) * smoothstep(0.16, 0.46, h) * pinpoint * tw * 1.1;
+            col += vec3(0.98, 0.94, 1.0) * smoothstep(0.12, 0.42, h) * pinpoint * tw * 1.15;
           }
         }
 
@@ -111,21 +111,25 @@ export function buildSunflowerAct(dpr = 1) {
   group.add(skyDome);
 
   // =========================================================================
-  // 2. 2.5D LAYERED PARALLAX DISTANT HILLS & SUNSET TREELINE RIDGES
+  // 2. 4-LAYER ATMOSPHERIC MOUNTAIN & WOODED FOOTHILL RIDGES (Zero Sawtooth!)
   // =========================================================================
-  function makeRidgeLayer(zDist, width, height, colorHex, rimHex, seedOff, addTrees = false) {
-    const segs = 128;
+  function makeRidgeLayer(zDist, width, height, colorHex, rimHex, mistAmt, seedOff, addCanopy = false) {
+    const segs = 180;
     const geo = new THREE.PlaneGeometry(width, height, segs, 1);
     const pos = geo.attributes.position;
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
       const x = (u - 0.5) * width;
       let ridge =
-        Math.sin(x * 0.045 + seedOff) * height * 0.32 +
-        Math.sin(x * 0.11 - seedOff * 1.7) * height * 0.18 +
-        Math.cos(x * 0.24 + seedOff * 0.6) * height * 0.08;
-      if (addTrees) {
-        ridge += Math.max(0, Math.sin(x * 1.85 + seedOff) * Math.cos(x * 0.72)) * 0.65;
+        Math.sin(x * 0.036 + seedOff) * height * 0.28 +
+        Math.sin(x * 0.088 - seedOff * 1.4) * height * 0.16 +
+        Math.cos(x * 0.19 + seedOff * 0.8) * height * 0.075 +
+        Math.sin(x * 0.41 - seedOff * 2.1) * height * 0.032;
+      if (addCanopy) {
+        // Soft rounded pine/cypress crown clusters (zero jagged sawtooth!)
+        const c1 = Math.pow(0.5 + 0.5 * Math.sin(x * 1.35 + seedOff * 2.3), 1.8) * 0.52;
+        const c2 = Math.pow(0.5 + 0.5 * Math.cos(x * 2.15 - seedOff * 1.1), 2.1) * 0.30;
+        ridge += c1 + c2;
       }
       pos.setY(i, height * 0.5 + ridge);
     }
@@ -135,35 +139,76 @@ export function buildSunflowerAct(dpr = 1) {
       depthWrite: true,
       uniforms: {
         uBase: { value: new THREE.Color(colorHex) },
-        uRim: { value: new THREE.Color(rimHex) }
+        uRim: { value: new THREE.Color(rimHex) },
+        uMistAmt: { value: mistAmt }
       },
       vertexShader: `
         varying vec2 vUv;
+        varying float vWorldX;
         void main() {
           vUv = uv;
+          vWorldX = (modelMatrix * vec4(position, 1.0)).x;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
         uniform vec3 uBase;
         uniform vec3 uRim;
+        uniform float uMistAmt;
         varying vec2 vUv;
+        varying float vWorldX;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float n2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.52;
+          for (int i = 0; i < 4; i++) {
+            v += a * n2(p);
+            p = p * 2.15 + vec2(1.4, -1.9);
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
-          float rim = smoothstep(0.84, 1.0, vUv.y);
-          float mist = smoothstep(0.0, 0.32, vUv.y);
-          vec3 col = mix(vec3(0.32, 0.17, 0.24), mix(uBase, uRim, rim * 0.58), mist);
+          float tex = fbm(vec2(vWorldX * 0.22, vUv.y * 5.2));
+          float micro = fbm(vec2(vWorldX * 0.75, vUv.y * 14.0));
+          float shade = mix(0.76, 1.18, tex * 0.65 + micro * 0.35);
+
+          float rim = smoothstep(0.86, 1.0, vUv.y);
+          float valleyMist = smoothstep(0.0, 0.44, vUv.y);
+          vec3 rockCol = uBase * shade;
+          rockCol = mix(rockCol, uRim, rim * 0.38);
+
+          vec3 mistCol = vec3(0.20, 0.12, 0.25);
+          vec3 col = mix(mistCol, rockCol, mix(1.0 - uMistAmt, 1.0, valleyMist));
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }
       `
     });
     const m = new THREE.Mesh(geo, mat);
-    m.position.set(0, -1.2, zDist);
+    m.position.set(0, -1.35, zDist);
     group.add(m);
   }
-  makeRidgeLayer(-96, 220, 16.5, 0x2a1c38, 0xd87a64, 0.7, false);
-  makeRidgeLayer(-68, 165, 11.8, 0x1e182e, 0xc97452, 2.3, false);
-  makeRidgeLayer(-46, 120, 7.6, 0x161920, 0xae6e44, 4.1, true);
+  makeRidgeLayer(-114, 260, 19.5, 0x221734, 0x8f565a, 0.72, 0.4, false);
+  makeRidgeLayer(-84, 195, 14.2, 0x1b142c, 0x9b5a4e, 0.56, 1.9, false);
+  makeRidgeLayer(-58, 145, 9.8, 0x151424, 0x8e5642, 0.38, 3.6, false);
+  makeRidgeLayer(-39, 105, 6.2, 0x11151d, 0x764c38, 0.22, 5.2, true);
 
   // =========================================================================
   // 3. TEXTURED ROLLING MEADOW GROUND + STEPPING STONES + PATHSIDE LANTERNS
@@ -180,9 +225,9 @@ export function buildSunflowerAct(dpr = 1) {
   gGeo.rotateX(-Math.PI / 2);
   const gPos = gGeo.attributes.position;
   const gCol = new Float32Array(gPos.count * 3);
-  const cGrass = new THREE.Color(0x1f2d1d);
-  const cWarmGrass = new THREE.Color(0x3a3b22);
-  const cPath = new THREE.Color(0x745338);
+  const cGrass = new THREE.Color(0x131c18);
+  const cWarmGrass = new THREE.Color(0x24261c);
+  const cPath = new THREE.Color(0x523b2a);
   const tmpC = new THREE.Color();
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
@@ -224,6 +269,19 @@ export function buildSunflowerAct(dpr = 1) {
     group.add(st);
   }
 
+  // 45 Subtle Trail-Edge Mossy Pebbles softening border transitions
+  const pebbleGeo = new THREE.CylinderGeometry(0.11, 0.15, 0.06, 7);
+  for (let i = 0; i < 45; i++) {
+    const pz = 9.0 - rand() * 23.0;
+    const side = i % 2 === 0 ? -1 : 1;
+    const px = pathCenterX(pz) + side * (0.64 + rand() * 0.55);
+    const pb = new THREE.Mesh(pebbleGeo, stoneMats[i % stoneMats.length]);
+    pb.position.set(px, groundY(px, pz) + 0.022, pz);
+    pb.scale.set(0.7 + rand() * 0.9, 0.8 + rand() * 0.5, 0.65 + rand() * 0.75);
+    pb.rotation.y = rand() * Math.PI;
+    group.add(pb);
+  }
+
   // 4 Low Charming Pathside Wooden & Brass Garden Lanterns
   const postWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2519, roughness: 0.78 });
   const postCapMat = new THREE.MeshStandardMaterial({ color: 0xb98d4e, metalness: 0.75, roughness: 0.32 });
@@ -244,10 +302,10 @@ export function buildSunflowerAct(dpr = 1) {
     group.add(lp);
   });
 
-  // Two subtle warm pathside fill lights illuminating petals & grass along the walk
-  const pathGlow1 = new THREE.PointLight(0xffb454, 4.2, 8.5, 1.6);
+  // Warm pathside lantern fill pools illuminating petals & stones against Blue-Hour shadows
+  const pathGlow1 = new THREE.PointLight(0xffaa42, 5.8, 9.5, 1.55);
   pathGlow1.position.set(pathCenterX(1.5), groundY(0, 1.5) + 0.9, 1.5);
-  const pathGlow2 = new THREE.PointLight(0xffb454, 4.6, 8.5, 1.6);
+  const pathGlow2 = new THREE.PointLight(0xffaa42, 5.8, 9.5, 1.55);
   pathGlow2.position.set(pathCenterX(-9.5), groundY(0, -9.5) + 0.9, -9.5);
   group.add(pathGlow1, pathGlow2);
 
@@ -319,17 +377,17 @@ export function buildSunflowerAct(dpr = 1) {
         if (mode === 'petal') {
           glowSnippet = `
             float sss = smoothstep(0.16, 0.90, vBotUv.y);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.06, 0.92, 0.28) * sss * 0.42;
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.04, 0.84, 0.34) * sss * 0.14;
           `;
         } else if (mode === 'leaf') {
           glowSnippet = `
             float tipL = smoothstep(0.32, 0.92, vBotUv.y);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.72, 0.20) * tipL * 0.28;
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.45, 0.58, 0.22) * tipL * 0.06;
           `;
         } else if (mode === 'grass') {
           glowSnippet = `
             float tipG = smoothstep(0.45, 0.98, vBotUv.y);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.58, 0.68, 0.18) * tipG * 0.28;
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.48, 0.54, 0.20) * tipG * 0.07;
           `;
         }
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -374,7 +432,7 @@ export function buildSunflowerAct(dpr = 1) {
     calyxGeos.push(bract);
   }
   const stemCalyxGeo = mergeIndexedGeos(calyxGeos);
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b632e, roughness: 0.82 });
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x253822, roughness: 0.84 });
   injectBotanicalShader(stemMat, 'stem', 0.13);
 
   // 4B. Convex Domed Botanical Seed Disc with Warm Fibonacci Corona
@@ -422,7 +480,7 @@ export function buildSunflowerAct(dpr = 1) {
     roughness: 0.90,
     metalness: 0.0,
     emissive: new THREE.Color(0x2b1707),
-    emissiveIntensity: 0.38
+    emissiveIntensity: 0.12
   });
   injectBotanicalShader(discMat, 'disc', 0.13);
 
@@ -574,25 +632,25 @@ export function buildSunflowerAct(dpr = 1) {
   });
   injectBotanicalShader(leafMat, 'leaf', 0.10);
 
-  // Scatter ~1,450 sculpted 3D sunflowers split evenly across variants A & B along winding path
+  // Scatter ~1,450 organic 3D sunflowers with natural height staggering, head nod & yaw variation
   const transformsA = [];
   const transformsB = [];
   const tintsA = [];
   const tintsB = [];
   const allTransforms = [];
-  const tintPalette = [0xffffff, 0xfff8d8, 0xfff0b4, 0xffe99c, 0xfef5ca];
+  const tintPalette = [0xffe7b8, 0xf2c986, 0xe8b572, 0xdca064, 0xf6d89c];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 2600 && allTransforms.length < 1450; i++) {
     const z = 11.8 - Math.pow(rand(), 0.85) * 34.5;
     const x = (rand() - 0.5) * (25 + Math.max(0, -z) * 1.18);
     const dp = Math.abs(x - pathCenterX(z));
-    if (dp < 1.32 + rand() * 0.32) continue;
+    if (dp < 1.30 + rand() * 0.42) continue;
     if (z < -13.2 && Math.abs(x) < 5.2) continue;
     const y = groundY(x, z);
-    const sc = 0.68 + rand() * 0.42;
+    const sc = dp < 2.2 ? (0.54 + rand() * 0.36) : (0.74 + rand() * 0.54);
     dummy.position.set(x, y - 0.05, z);
-    dummy.scale.set(sc, sc * (0.90 + rand() * 0.24), sc);
-    dummy.rotation.set(-0.16 + (rand() - 0.5) * 0.30, -0.15 + (rand() - 0.5) * 1.35, (rand() - 0.5) * 0.24);
+    dummy.scale.set(sc, sc * (0.86 + rand() * 0.28), sc);
+    dummy.rotation.set(-0.22 + (rand() - 0.5) * 0.44, -0.25 + (rand() - 0.5) * 2.10, (rand() - 0.5) * 0.28);
     dummy.updateMatrix();
     const mat4 = dummy.matrix.clone();
     const tint = new THREE.Color(tintPalette[i % tintPalette.length]);
@@ -677,15 +735,15 @@ export function buildSunflowerAct(dpr = 1) {
   injectBotanicalShader(grassMat, 'grass', 0.14);
 
   const grassTransforms = [];
-  for (let i = 0; i < 4200 && grassTransforms.length < 3200; i++) {
+  for (let i = 0; i < 4400 && grassTransforms.length < 3200; i++) {
     const z = 11.8 - Math.pow(rand(), 0.82) * 34.0;
     const cxP = pathCenterX(z);
-    // Bias 30% of tufts right along path borders for lush organic trail edging!
-    const x = (i % 3 === 0)
-      ? cxP + (rand() < 0.5 ? -1 : 1) * (0.76 + rand() * 0.95)
+    // Soft organic meadow tufting without stiff uniform path-edge stripes
+    const x = (i % 5 === 0)
+      ? cxP + (rand() < 0.5 ? -1 : 1) * (0.85 + rand() * 1.45)
       : (rand() - 0.5) * (25 + Math.max(0, -z) * 1.12);
     const dp = Math.abs(x - cxP);
-    if (dp < 0.72) continue;
+    if (dp < 0.78) continue;
     if (z < -13.8 && Math.abs(x) < 4.5) continue;
     const y = groundY(x, z);
     const sc = 0.75 + rand() * 0.75;
@@ -726,7 +784,7 @@ export function buildSunflowerAct(dpr = 1) {
         float edgeY = pow(sin(vUv.y * 3.14159265), 1.5);
         float breath = 0.78 + 0.22 * sin(uTime * 0.65 + vUv.x * 4.0);
         vec3 col = vec3(1.0, 0.72, 0.36);
-        gl_FragColor = vec4(col, edgeX * edgeY * 0.072 * breath);
+        gl_FragColor = vec4(col, edgeX * edgeY * 0.042 * breath);
         #include <colorspace_fragment>
       }
     `
@@ -902,20 +960,20 @@ export function buildSunflowerAct(dpr = 1) {
   cottage.add(cottageHit);
 
   // =========================================================================
-  // 7. GOLDEN-HOUR SUNSET + WARM HORIZON BOUNCE FILL (vibrant sunflower golds)
+  // 7. BLUE-HOUR TWILIGHT LIGHTING + WARM LANTERN & HEARTH RIM
   // =========================================================================
-  const sunsetSun = new THREE.DirectionalLight(0xffc966, 2.25);
-  sunsetSun.position.set(-24, 14, -22);
+  const sunsetSun = new THREE.DirectionalLight(0xffad52, 1.45);
+  sunsetSun.position.set(-26, 9, -28);
   group.add(sunsetSun);
 
-  const sunBounceFill = new THREE.DirectionalLight(0xffe0a3, 1.35);
-  sunBounceFill.position.set(-10, 12, 24);
+  const sunBounceFill = new THREE.DirectionalLight(0x9080b8, 0.42);
+  sunBounceFill.position.set(14, 10, 22);
   group.add(sunBounceFill);
 
-  const twilightHemi = new THREE.HemisphereLight(0xdba8b8, 0x3b3d22, 1.15);
+  const twilightHemi = new THREE.HemisphereLight(0x6e5a8c, 0x16141f, 0.62);
   group.add(twilightHemi);
 
-  const porchLight = new THREE.PointLight(0xffb454, 11.5, 16.5, 1.65);
+  const porchLight = new THREE.PointLight(0xffaa44, 13.5, 18.0, 1.55);
   porchLight.position.set(0.0, 2.45, -14.8);
   group.add(porchLight);
 
