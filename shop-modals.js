@@ -21,7 +21,16 @@ import {
 import { getExhibitById } from './room-act.js';
 
 export function createShopModals(ctx) {
-  const { state, onUpdateBookMoyan, onTriggerSealStamp, onSpawnWishLantern, onFocusExhibit, onSelectCity, onSelectAtlasRegion } = ctx;
+  const {
+    state,
+    onUpdateBookMoyan,
+    onTriggerSealStamp,
+    onTriggerSingularityPulse,
+    onSpawnWishLantern,
+    onFocusExhibit,
+    onSelectCity,
+    onSelectAtlasRegion
+  } = ctx;
 
   /* ---------- Toast ---------- */
   let toastTimer = null;
@@ -379,16 +388,18 @@ export function createShopModals(ctx) {
 
   function openAboutDossier() {
     const html = `
-      <p>欢迎光临《清舟的杂货铺》v3.0 三幕立体奇珍阁。</p>
-      <p>本版采用 <strong>2D × 2.5D × 3D 混合叙事架构</strong>，由 <strong>Three.js Custom GLSL Shaders</strong> 与 <strong>Blender 4.2.9 LTS</strong> 联袂呈现：</p>
+      <p>欢迎光临《清舟的杂货铺》v4.0 黄铜罗盘奇珍屋。</p>
+      <p>本版重构为 <strong>暮色向日葵海 × 一屋四境变形叙事架构</strong>，融合 <strong>Three.js + pmndrs/postprocessing + Blender 4.2.9 LTS</strong>：</p>
       <ul>
-        <li><strong>第一幕 · 旋臂银河与大气行星</strong>：26,000 颗恒星与星云尘埃织就的双旋臂银河，外臂悬停着拥有海洋、金色原野、流动云层与瑞利大气辉光的「清舟星」。点击行星即可穿云降落。</li>
-        <li><strong>第二幕 · 紫金黄昏向日葵花海</strong>：穿破 GLSL 体积云层，落入紫罗兰暮色与熔金落日交织的 2.5D/3D 混合向日葵花海；1,450 株迎风摇曳的向日葵让出一条石板小径，五只引路萤火虫将你带向暖灯木屋。</li>
-        <li><strong>第三幕 · 一屋五座可拖拽微缩世界</strong>：推门进入清澈高对比的深夜暖木杂货铺（零灰雾！），一屋陈列五座可拖拽旋转、滚轮拉近端详的微缩世界：复古胶片暗箱、宣纸《墨盐》诗卷与真实落印的朱砂印章、掀盖玻璃植物标本匣、桌面 360° 宋元青绿山河沙盘，以及临窗玻璃箱内的微缩江南夜河与放灯归舟。</li>
+        <li><strong>序幕 · 360° 暮色星野向日葵花海</strong>：无尽环形山脊与微星河下，随五只引路萤火虫沿石板小径推门入屋。</li>
+        <li><strong>境一 · 文房</strong>：胡桃木案头合拢时呈现复古胶片暗箱、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
+        <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面升起宋元青绿山河沙盘与廿二城行迹。</li>
+        <li><strong>境三 · 奇点</strong>：全屋暗入观星模式，浑天环中心悬停微缩黑洞奇点（将在后续阶段升级为实时引力透镜）。</li>
+        <li><strong>境四 · 夜河</strong>：临窗观赏流动夜河与乌篷归舟，写下寄语放出一盏河灯。</li>
       </ul>
       <p style="color:var(--ink-muted);">原版独立平面多系统档案已完整备份保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>，互不覆盖。</p>
     `;
-    openDossier('COLOPHON · 银河、花海与微缩奇珍阁', '关于清舟的杂货铺', html);
+    openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺', html);
   }
 
   /* ---------- Music Sound Dock ---------- */
@@ -478,18 +489,49 @@ export function createShopModals(ctx) {
     const body = document.getElementById('station-deck-body');
     if (!deck || !body) return;
 
-    const ex = state.act === 'room' ? getExhibitById(state.focusedExhibit) : null;
-    if (!ex) {
+    const exId = state.act === 'shop' ? (state.realm === 'study' ? state.studyFocus : state.realm) : null;
+    if (!exId) {
+      deck.hidden = true;
+      return;
+    }
+
+    const META_BY_ID = {
+      photo: { eyebrow: 'STUDY 01 · FILM LIGHTBOX', title: '复古胶片灯箱 · 六组光影' },
+      moyan: { eyebrow: 'STUDY 02 · STUDY DESK', title: '宣纸《墨盐》 · 诗卷与朱砂印' },
+      lab: { eyebrow: 'STUDY 03 · HERBARIUM', title: '月下标本匣 · 构造与蓝晒' },
+      atlas: { eyebrow: 'REALM II · CHINA ATLAS', title: '宋元青绿 · 山河行迹' },
+      singularity: { eyebrow: 'REALM III · SINGULARITY', title: '掌中黑洞 · 浑天奇点' },
+      river: { eyebrow: 'REALM IV · NIGHT CANAL', title: '江南夜河 · 归舟放灯' }
+    };
+    const meta = META_BY_ID[exId] || getExhibitById(exId);
+    if (!meta) {
       deck.hidden = true;
       return;
     }
     deck.hidden = false;
-    eyebrow.textContent = ex.eyebrow;
-    title.textContent = ex.title;
+    eyebrow.textContent = meta.eyebrow;
+    title.textContent = meta.title;
 
-    const deckKey = `${ex.id}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}|${state.atlasDrawerOpen ? 1 : 0}|${state.riverWishesOpen ? 1 : 0}`;
+    const deckKey = `${exId}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}|${state.atlasDrawerOpen ? 1 : 0}|${state.riverWishesOpen ? 1 : 0}`;
     if (!force && deckKey === lastDeckKey) return;
     lastDeckKey = deckKey;
+
+    if (exId === 'singularity') {
+      body.innerHTML = `
+        <p class="deck-lead">拨至「奇点」，屋灯光影温柔退暗，黄铜浑天环中心悬停一颗微缩黑洞（Phase 3 将升级为实时光线步进引力透镜奇观）。</p>
+        <div class="deck-actions">
+          <button type="button" class="hud-btn hud-btn-primary" id="btn-singularity-pulse">投入一缕星尘 ✨</button>
+        </div>
+      `;
+      body.querySelector('#btn-singularity-pulse')?.addEventListener('click', () => {
+        playChimeSound();
+        onTriggerSingularityPulse?.();
+        showToast('星尘落入事件视界，激起吸积盘微澜 ✨');
+      });
+      return;
+    }
+
+    const ex = { id: exId };
 
     if (ex.id === 'photo') {
       const works = archive().works || [];

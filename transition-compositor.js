@@ -223,12 +223,13 @@ export function createTransitionCompositor(renderer, width = window.innerWidth, 
             sampleHighlightGlow(uToTex, vUv, 0.010),
             sBlend
           );
-          float warmFeather = exp(-dCenter * dCenter * 2.4) * pow(peak, 1.15) * 0.18 * uIntensity;
+          float warmFeather = exp(-dCenter * dCenter * 2.4) * pow(max(1e-5, peak), 1.15) * 0.18 * uIntensity;
           col += hi * (uBloomBoost * (0.55 + peak * 0.90));
           col += vec3(1.0, 0.84, 0.56) * warmFeather;
         } else {
           // Mode 3: Gallery Vignette Dissolve (Symmetrical I <-> III & Clean III -> II)
-          float defocus = peak * 0.0044 * uIntensity;
+          float warmGate = step(0.5, uWarmTint);
+          float defocus = mix(peak * 0.0044, peak * 0.026, warmGate) * uIntensity;
           vec3 cFrom = sampleCircularDefocus(uFromTex, vUv, defocus);
           vec3 cTo = sampleCircularDefocus(uToTex, vUv, defocus);
           col = mix(cFrom, cTo, sBlend);
@@ -238,18 +239,26 @@ export function createTransitionCompositor(renderer, width = window.innerWidth, 
             sampleHighlightGlow(uToTex, vUv, 0.008),
             sBlend
           );
-          col += hi * (uBloomBoost * 0.40);
+          col += hi * (uBloomBoost * 0.40) * (1.0 - warmGate * peak * 0.75);
 
           // Subtle ink-indigo (or soft warm amber) peripheral vignette breath
           float vigMask = smoothstep(0.18, 0.92, dCenter);
           vec3 inkCol = mix(vec3(0.03, 0.04, 0.09), vec3(0.18, 0.11, 0.06), clamp(uWarmTint, 0.0, 1.0));
-          float breath = pow(peak, 1.15);
+          float breath = pow(max(1e-5, peak), 1.15);
           col = mix(col, inkCol, vigMask * breath * 0.54 * uIntensity);
           col *= 1.0 - breath * 0.16 * uIntensity;
+
+          // Warm-espresso defocused threshold vestibule shadow dip during doorway crossing (VIS-09)
+          vec3 compCol = col / (1.0 + col * 0.45 * warmGate);
+          vec3 vestibule = vec3(0.065, 0.042, 0.028);
+          col = mix(compCol, vestibule, pow(max(1e-5, peak), 0.78) * 0.96 * uIntensity * warmGate);
         }
 
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
+        col = clamp(col, vec3(0.0), vec3(6.0));
+        // ACES Filmic tone mapping matching pmndrs ToneMappingMode.ACES_FILMIC seamlessly
+        vec3 x = col * 0.85;
+        vec3 mapped = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+        gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), 1.0);
         #include <colorspace_fragment>
       }
     `

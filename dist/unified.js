@@ -1,16 +1,21 @@
-import * as THREE from './vendor/three/three.module.js';
+import * as THREE from 'three';
+import CameraControls from 'camera-controls';
+import {
+  BlendFunction,
+  EffectComposer,
+  EffectPass,
+  RenderPass,
+  SelectiveBloomEffect,
+  ToneMappingEffect,
+  ToneMappingMode
+} from 'postprocessing';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
-import { EffectComposer } from './vendor/three/postprocessing/EffectComposer.js';
-import { RenderPass } from './vendor/three/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from './vendor/three/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from './vendor/three/postprocessing/OutputPass.js';
 
-import { buildGalaxyAct } from './galaxy-act.js';
-import { createDescentRig } from './descent-rig.js';
 import { createTransitionCompositor } from './transition-compositor.js';
 import { buildSunflowerAct } from './sunflower-act.js';
 import {
   buildRoomAct,
+  ROOM_REALMS,
   ROOM_OVERVIEW_POS,
   ROOM_OVERVIEW_TARGET,
   ROOM_EXHIBITS,
@@ -42,10 +47,12 @@ import {
 } from './shop-data.js';
 import { createShopModals } from './shop-modals.js';
 
+CameraControls.install({ THREE });
+
 const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || false;
 
 /* =========================================================================
-   1. RESPONSIVE VIEWPORT & APPLICATION STATE
+   1. RESPONSIVE VIEWPORT & v4.0 APPLICATION STATE
    ========================================================================= */
 function getViewportAspect() {
   return window.innerWidth / Math.max(1, window.innerHeight);
@@ -59,41 +66,22 @@ function isCompactMobile() {
   return window.innerWidth <= 680;
 }
 
-function getActBaseFov(act, focusedExhibit = null) {
+function getActBaseFov(act, realm = 'study', studyFocus = null) {
   const pb = getPortraitBoost();
-  if (act === 'galaxy') return 44 + pb * 15;
-  if (act === 'sunflower') return 44 + pb * 12;
-  if (act === 'room') return focusedExhibit ? (44 + pb * 10) : (52 + pb * 12);
-  return 44 + pb * 12;
+  if (act === 'meadow') return 44 + pb * 12;
+  if (realm === 'study' && !studyFocus) return 50 + pb * 12;
+  return 44 + pb * 10;
 }
-
-function getDefaultGalaxyOrbit() {
-  const pb = getPortraitBoost();
-  return {
-    yaw: 0.28 - pb * 0.14,
-    pitch: 0.46 + pb * 0.12,
-    dist: 18.8 + pb * 7.2
-  };
-}
-
-const initGalaxyOrbit = getDefaultGalaxyOrbit();
 
 const state = {
-  act: 'galaxy',          // 'galaxy' | 'sunflower' | 'room'
-  focusedExhibit: null,   // null (Room Overview) | 'photo' | 'moyan' | 'lab' | 'atlas' | 'river'
+  act: 'meadow',          // 'meadow' | 'shop'
+  realm: 'study',         // 'study' | 'atlas' | 'singularity' | 'river'
+  studyFocus: null,       // null | 'photo' | 'moyan' | 'lab'
+  focusedExhibit: null,   // synced helper for shop-modals compatibility
   hoveredExhibit: null,
   hoveredObjectName: null,
 
-  // Act I Galaxy camera orbit (responsive framing so outer-arm star beacon fits mobile portrait too!)
-  galaxyYaw: initGalaxyOrbit.yaw,
-  galaxyPitch: initGalaxyOrbit.pitch,
-  galaxyDist: initGalaxyOrbit.dist,
-  targetGalaxyYaw: initGalaxyOrbit.yaw,
-  targetGalaxyPitch: initGalaxyOrbit.pitch,
-  targetGalaxyDist: initGalaxyOrbit.dist,
-  galaxyUserAdjusted: false,
-
-  // Act II Sunflower meadow walk, drag-orbit & parallax
+  // Act I Sunflower meadow walk, drag-orbit & parallax
   sunflowerWalk: 0.0,
   targetSunflowerWalk: 0.0,
   sunflowerYaw: 0.0,
@@ -101,23 +89,13 @@ const state = {
   sunflowerPitch: 0.0,
   targetSunflowerPitch: 0.0,
 
-  // Act III Room overview horizontal drag-pan + Miniature inspect orbit
-  roomOverviewPanX: 0.0,
-  targetRoomOverviewPanX: 0.0,
-  inspectYaw: 0.16,
-  inspectPitch: 0.62,
-  inspectDist: 2.75,
-  targetInspectYaw: 0.16,
-  targetInspectPitch: 0.62,
-  targetInspectDist: 2.75,
-
-  // Pointer NDC for gentle parallax & raycast
+  // Pointer NDC for gentle meadow parallax & raycast
   pointerNdcX: 0,
   pointerNdcY: 0,
   smoothPtrX: 0,
   smoothPtrY: 0,
 
-  // Selections across the 5 miniature worlds + collapsible museum-label drawers
+  // Selections across Study props, Atlas cities & Museum drawers
   selectedWorkSlug: 'still-water',
   selectedPoemSlug: 'moyan-01',
   selectedLabSlug: 'rongrong',
@@ -137,13 +115,9 @@ const state = {
   darkroomLoadingToken: 0,
 
   // Active transition director
-  transition: null, // { kind: 'dive'|'rise'|'enterRoom'|'exitRoom'|'crossJump', startMs, dur, startPos, startLook }
+  transition: null, // { kind: 'enterRoom'|'exitRoom'|'crossJump', startMs, dur, startPos, startLook }
   transitionTargetAct: null,
-  previewDive: -1,
   previewDoorWipe: -1,
-  previewCrossJump: -1,
-  previewCrossTarget: 'room',
-  previewRise: -1,
   previewExitRoom: -1,
 
   // Room & Cottage asset loading status
@@ -154,7 +128,7 @@ const state = {
 };
 
 /* =========================================================================
-   2. THREE.JS RENDERER, SCENE, CAMERA & POST-PROCESSING
+   2. THREE.JS RENDERER, SCENE, CAMERA, SELECTIVE BLOOM & CAMERA-CONTROLS
    ========================================================================= */
 const canvas = document.getElementById('onetake-canvas');
 const renderer = new THREE.WebGLRenderer({
@@ -165,65 +139,80 @@ const renderer = new THREE.WebGLRenderer({
 const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
 renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+// Tone mapping handled once via pmndrs ToneMappingEffect (Zero double-tonemap & Zero black-block UnrealBloom!)
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x04070f);
+scene.background = new THREE.Color(0x160f22);
 
-const camera = new THREE.PerspectiveCamera(getActBaseFov('galaxy', null), getViewportAspect(), 0.08, 420);
-{
-  const initCosP = Math.cos(initGalaxyOrbit.pitch);
-  camera.position.set(
-    Math.sin(initGalaxyOrbit.yaw) * initCosP * initGalaxyOrbit.dist,
-    Math.sin(initGalaxyOrbit.pitch) * initGalaxyOrbit.dist,
-    Math.cos(initGalaxyOrbit.yaw) * initCosP * initGalaxyOrbit.dist
-  );
-}
-const camPos = camera.position.clone();
-const camLook = new THREE.Vector3(0.0, 0.0, 0.0);
-camera.lookAt(camLook);
+const camera = new THREE.PerspectiveCamera(
+  getActBaseFov('meadow', 'study', null),
+  getViewportAspect(),
+  0.08,
+  360
+);
+const camPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+
+// Open-Source yomotsu/camera-controls for silky damped Shop navigation & mobile pinch-zoom
+const shopControls = new CameraControls(camera, canvas);
+shopControls.enabled = false;
+shopControls.smoothTime = 0.36;
+shopControls.draggingSmoothTime = 0.14;
+shopControls.dollySpeed = 0.75;
+shopControls.azimuthRotateSpeed = 0.72;
+shopControls.polarRotateSpeed = 0.56;
 
 // Procedural neutral-warm IBL for realistic brass, glass & carved walnut highlights
 buildProceduralEnvMap(renderer, scene);
 
-// Subtle room ambient base (tuned per-act in applyActAtmosphere)
-const globalAmbient = new THREE.AmbientLight(0xd8c8ba, 0.35);
+const globalAmbient = new THREE.AmbientLight(0xd8c8ba, 0.28);
 scene.add(globalAmbient);
 
-// Post-processing composer (gentle poetic bloom without blowing out calligraphy/photos)
-const composer = new EffectComposer(renderer);
+// Open-Source pmndrs/postprocessing with SelectiveBloomEffect (HalfFloat + mipmapBlur = zero NaN black blocks & crisp Xuan paper!)
+const composer = new EffectComposer(renderer, {
+  frameBufferType: THREE.HalfFloatType
+});
 const renderPass = new RenderPass(scene, camera);
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.34,
-  0.42,
-  0.84
-);
-const outputPass = new OutputPass();
+const selectiveBloom = new SelectiveBloomEffect(scene, camera, {
+  blendFunction: BlendFunction.ADD,
+  mipmapBlur: true,
+  luminanceThreshold: 0.68,
+  luminanceSmoothing: 0.26,
+  intensity: 0.74,
+  radius: 0.50
+});
+selectiveBloom.ignoreBackground = true;
+const toneMappingEffect = new ToneMappingEffect({
+  mode: ToneMappingMode.ACES_FILMIC
+});
+const effectPass = new EffectPass(camera, selectiveBloom, toneMappingEffect);
 composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
+composer.addPass(effectPass);
+
 const transitionCompositor = createTransitionCompositor(renderer, window.innerWidth, window.innerHeight, dpr);
 
 /* =========================================================================
-   3. BUILD THE 3 PROCEDURAL ACT STAGE CONTAINERS + PHASE 3 TRANSITION RIGS
+   3. BUILD ACT STAGES (MEADOW + COMPASS SHOP)
    ========================================================================= */
-const galaxyAct = buildGalaxyAct(dpr);
 const sunflowerAct = buildSunflowerAct(dpr);
 const roomAct = buildRoomAct(dpr);
-const descentRig = createDescentRig(dpr);
-descentRig.setAspect(window.innerWidth / Math.max(1, window.innerHeight));
-
-sunflowerAct.group.visible = false;
 roomAct.group.visible = false;
 
-scene.add(galaxyAct.group);
-scene.add(descentRig.horizonGroup);
 scene.add(sunflowerAct.group);
 scene.add(roomAct.group);
+
+function syncBloomSelection() {
+  selectiveBloom.selection.clear();
+  const list = state.act === 'meadow'
+    ? (sunflowerAct.getBloomTargets?.() || [])
+    : (roomAct.getBloomTargets?.() || []);
+  for (const obj of list) {
+    if (obj) selectiveBloom.selection.add(obj);
+  }
+}
 
 /* =========================================================================
    4. ROOM GLB TRACKING, DYNAMIC BOOK TEXTURE & EMBEDDED MINIATURE WORLDS
@@ -260,8 +249,8 @@ function updateBookMoyanTexture() {
     bookTex.flipY = false;
     bookTex.anisotropy = 4;
     mat.map = bookTex;
-    mat.color.setHex(0xffffff);
-    mat.roughness = 0.86;
+    mat.color.setHex(0xe8dfd0);
+    mat.roughness = 0.90;
     mat.needsUpdate = true;
   }
   const ctx = bookCanvas.getContext('2d');
@@ -281,7 +270,6 @@ function updateBookMoyanTexture() {
         y += stepY;
       }
     };
-    // Right page: Title + Date/Place + Opening Columns
     drawVert(`《${poem.title}》`, 948, 128, 46, 'bold 38px "Noto Serif SC", "Songti SC", serif', '#1a1410');
     drawVert(`${poem.id} · ${poem.date || ''}${poem.place ? ` · ${poem.place}` : ''}`, 878, 140, 30, '22px "Noto Serif SC", serif', '#7c4c34');
 
@@ -293,7 +281,6 @@ function updateBookMoyanTexture() {
       drawVert(lines[i], allCols[i], 136, 38, '30px "Noto Serif SC", "Songti SC", serif', '#1d1814');
     }
 
-    // Cinnabar Seal on bottom-left page if stamped!
     if (getSealsMap()[poem.slug]) {
       ctx.save();
       ctx.translate(112, 845);
@@ -331,12 +318,17 @@ function triggerRiverRipple(mx, mz) {
 }
 
 function spawnWishWithSplash() {
-  return roomAct.spawnWishLantern((mx, mz) => triggerRiverRipple(mx, mz));
+  const res = roomAct.spawnWishLantern((mx, mz) => triggerRiverRipple(mx, mz));
+  const spawned = roomAct.getSpawnedLanterns?.();
+  if (spawned?.length) {
+    const newest = spawned[spawned.length - 1];
+    roomAct.registerBloomTarget?.(newest.mesh);
+    if (state.act === 'shop') syncBloomSelection();
+  }
+  return res;
 }
 
 function buildRiverTerrariumClipPlanes() {
-  // Compute 4 inward-facing world-space clipping planes matching Mini_RiverTerrarium's glass walls!
-  // Glass case mounted at roomAct.miniRiverMount: pos (4.55, 1.10, 1.35), rotY = -0.42
   roomAct.miniRiverMount.updateMatrixWorld(true);
   const m = roomAct.miniRiverMount.matrixWorld;
   const origin = new THREE.Vector3().setFromMatrixPosition(m);
@@ -347,18 +339,16 @@ function buildRiverTerrariumClipPlanes() {
 
   const hx = 1.05;
   const hz = 1.12;
-  const planes = [
+  return [
     new THREE.Plane().setFromNormalAndCoplanarPoint(right.clone(), origin.clone().addScaledVector(right, -hx)),
     new THREE.Plane().setFromNormalAndCoplanarPoint(right.clone().negate(), origin.clone().addScaledVector(right, hx)),
     new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone(), origin.clone().addScaledVector(fwd, -hz)),
     new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone().negate(), origin.clone().addScaledVector(fwd, hz)),
     new THREE.Plane().setFromNormalAndCoplanarPoint(up.clone(), origin.clone().addScaledVector(up, -0.02))
   ];
-  return planes;
 }
 
 function bindRoomProceduralTextures() {
-  // 1. Hand-rubbed satin walnut desk wood (subtle organic grain, zero periodic striping!)
   const deskMat = materialsByName.get('DeskTopWood');
   if (deskMat) {
     deskMat.map = makeWalnutTexture();
@@ -381,10 +371,8 @@ function bindRoomProceduralTextures() {
     deskMat.needsUpdate = true;
   }
 
-  // 2. Curved Xuan paper book spread 《墨盐》
   updateBookMoyanTexture();
 
-  // 3. Cyanotype lab blueprints (LabBlueprintMat_0..2)
   for (let i = 0; i < 3; i++) {
     const bpMat = materialsByName.get(`LabBlueprintMat_${i}`);
     if (bpMat) {
@@ -397,7 +385,6 @@ function bindRoomProceduralTextures() {
     }
   }
 
-  // 4. Four botanical herbarium slides (HerbariumSlideMat_0..3)
   for (let i = 0; i < 4; i++) {
     const slMat = materialsByName.get(`HerbariumSlideMat_${i}`);
     if (slMat) {
@@ -410,7 +397,6 @@ function bindRoomProceduralTextures() {
     }
   }
 
-  // 5. Three backlit photo slide thumbnails on the vintage lightbox (PhotoThumbMat_0..2)
   const photoFiles = ['./assets/lake-640.jpg', './assets/dunes-640.jpg', './assets/forest-640.jpg'];
   const texLoader = new THREE.TextureLoader();
   for (let i = 0; i < 3; i++) {
@@ -423,13 +409,12 @@ function bindRoomProceduralTextures() {
       pMat.color.setHex(0xffffff);
       pMat.emissiveMap = tex;
       pMat.emissive = new THREE.Color(0xfff0d4);
-      pMat.emissiveIntensity = 0.58;
-      pMat.roughness = 0.32;
+      pMat.emissiveIntensity = 0.52;
+      pMat.roughness = 0.34;
       pMat.needsUpdate = true;
     }
   }
 
-  // 6. Crystal-clear physical vitrine & terrarium glass with delicate specular rim reflection
   const glassNames = new Set(['GlassCase', 'TerrariumGlass', 'HerbariumGlass', 'Glass_Clear']);
   const physGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0xdff5ff,
@@ -458,7 +443,6 @@ function bindRoomProceduralTextures() {
 }
 
 function registerRoomInteractiveMeshes() {
-  // IMPORTANT: Runs AFTER bindRoomProceduralTextures so cloned materials inherit all CanvasTextures!
   const interactivePatterns = [
     { prefix: 'Photo_Slide_Card_', role: 'photoCard' },
     { prefix: 'Book_Moyan_Spread', role: 'bookMoyan' },
@@ -475,7 +459,6 @@ function registerRoomInteractiveMeshes() {
         const origName = child.material.name;
         child.material = child.material.clone();
         child.material.name = origName;
-        // Re-bind live BookSpreadMat pointer to the cloned material so poem switches update 3D book live!
         if (origName === 'BookSpreadMat') {
           materialsByName.set('BookSpreadMat', child.material);
         }
@@ -499,7 +482,6 @@ function ensureRoomLoaded() {
     loadGlb('./assets/china-atlas.glb'),
     loadGlb('./assets/jiangnan-river.glb')
   ]).then(([roomGltf, atlasGltf, riverGltf]) => {
-    // 1. Mount main single-room curiosity shop GLB
     roomAct.group.add(roomGltf.scene);
     roomGltf.scene.traverse((obj) => {
       if (obj.name) namedObjects.set(obj.name, obj);
@@ -510,17 +492,22 @@ function ensureRoomLoaded() {
             materialsByName.set(m.name, m);
           }
         }
+        // Only register true glowing lamp/lantern fixtures to SelectiveBloom (explicitly omit Book_Moyan_Spread!)
+        const nm = obj.name || '';
+        const isWarmFixture = /Lamp_Shade|Glow|Sconce|Lantern|Candle/i.test(nm) ||
+          mats.some((m) => (m?.emissiveIntensity || 0) > 0.35 && m?.name !== 'BookSpreadMat');
+        if (isWarmFixture && nm !== 'Book_Moyan_Spread') {
+          roomAct.registerBloomTarget(obj);
+        }
       }
     });
-    // Bind textures BEFORE hover cloning!
     bindRoomProceduralTextures();
     registerRoomInteractiveMeshes();
 
-    // 2. Embed sculpted China Atlas onto the Center Octagonal Pedestal (scale 0.082)
+    // 2. Embed China Atlas onto Center Pedestal (ready for Phase 4 DEM replacement!)
     const atlasWrap = new THREE.Group();
     atlasWrap.name = 'Mini_ChinaAtlas_Inner';
     atlasWrap.scale.setScalar(0.082);
-    // Original china-atlas.glb sits around (0, 1.38, -41.5) -> recenter onto pedestal surface!
     atlasWrap.position.set(0.0, -0.02, 41.5 * 0.082);
     atlasWrap.add(atlasGltf.scene);
     roomAct.miniAtlasMount.add(atlasWrap);
@@ -530,7 +517,6 @@ function ensureRoomLoaded() {
       if (obj.name) namedObjects.set(`Atlas_${obj.name}`, obj);
       if (obj.name === 'Atlas_Orbital_Ring') {
         namedObjects.set('Atlas_Orbital_Ring', obj);
-        // Keep the brass astrolabe ring low & flat around the pedestal rim so it never slices vertically across close-up camera!
         obj.rotation.set(0.08, 0.0, 0.04);
         obj.scale.setScalar(0.95);
       }
@@ -559,7 +545,10 @@ function ensureRoomLoaded() {
             obj.userData.__qzInteractiveName = obj.name;
             obj.userData.__qzRole = 'cityBeacon';
             obj.userData.__qzCityIndex = idx;
-            if (coreMatch[1] === 'Core') atlasCityBeacons[idx] = obj;
+            if (coreMatch[1] === 'Core') {
+              atlasCityBeacons[idx] = obj;
+              roomAct.registerBloomTarget(obj);
+            }
             roomInteractiveTargets.push(obj);
           }
         }
@@ -568,13 +557,13 @@ function ensureRoomLoaded() {
 
     atlasFilaments = buildAtlasGoldenFilaments(cityLocalPositions, PLACES_22, customShaderUniforms);
     atlasGltf.scene.add(atlasFilaments.group);
+    roomAct.registerBloomTarget(atlasFilaments.group);
 
-    // 3. Embed sculpted Jiangnan River into the Brass-Framed Glass Terrarium (clipped cleanly!)
+    // 3. Embed Jiangnan River (ready for Phase 4 Stencil Portal & Water2!)
     const clipPlanes = buildRiverTerrariumClipPlanes();
     const riverWrap = new THREE.Group();
     riverWrap.name = 'Mini_JiangnanRiver_Inner';
     riverWrap.scale.setScalar(RIVER_WRAP_SCALE);
-    // Original hero bridge & canal centered around (0, -6.5, -79.5) — tucked cleanly inside brass glass box!
     riverWrap.position.set(0.0, 6.55 * RIVER_WRAP_SCALE + 0.02, RIVER_WRAP_POS_Z);
     riverWrap.add(riverGltf.scene);
     roomAct.miniRiverMount.add(riverWrap);
@@ -585,7 +574,6 @@ function ensureRoomLoaded() {
     let boatCounter = 0;
     const boatByIndex = new Map();
     riverGltf.scene.traverse((obj) => {
-      // Capture animated group nodes BEFORE mesh-only guard!
       const boatMatch = obj.name.match(/^River_Boat_Lantern_(\d+)$/);
       if (boatMatch) {
         const bIdx = parseInt(boatMatch[1], 10);
@@ -614,6 +602,10 @@ function ensureRoomLoaded() {
           obj.geometry.computeBoundingBox();
           obj.geometry.boundingBox.getCenter(rec.lanternOffset);
         }
+        roomAct.registerBloomTarget(obj);
+      }
+      if (/Lantern/i.test(obj.name)) {
+        roomAct.registerBloomTarget(obj);
       }
       if (obj.name === 'River_Bed' || obj.name.includes('Water')) {
         obj.material = miniWaterMat;
@@ -637,10 +629,10 @@ function ensureRoomLoaded() {
       }
     });
 
-    // Update city beacon highlight & golden filaments for initial state
     highlightSelectedCityBeacon();
     state.roomLoaded = true;
-    setTimeout(() => warmUpActShaders('room'), 60);
+    if (state.act === 'shop') syncBloomSelection();
+    setTimeout(() => warmUpActShaders('shop'), 60);
   }).catch((err) => {
     console.error('[CuriosityRoom] Failed loading miniature GLBs:', err);
     state.roomLoadingPromise = null;
@@ -661,10 +653,13 @@ function ensureSunflowerCottageLoaded() {
       (gltf) => {
         sunflowerAct.mountSculptedCottage(gltf.scene);
         state.cottageLoaded = true;
-        setTimeout(() => {
-          warmUpActShaders('horizon');
-          warmUpActShaders('sunflower');
-        }, 60);
+        const ld = document.getElementById('cinema-loader');
+        if (ld) {
+          ld.classList.add('is-ready', 'is-hidden');
+          ld.hidden = true;
+        }
+        if (state.act === 'meadow') syncBloomSelection();
+        setTimeout(() => warmUpActShaders('meadow'), 60);
         resolve();
       },
       undefined,
@@ -716,12 +711,18 @@ const modals = createShopModals({
   state,
   onUpdateBookMoyan: () => updateBookMoyanTexture(),
   onTriggerSealStamp: () => roomAct.triggerSealStamp(),
+  onTriggerSingularityPulse: () => roomAct.triggerSingularityPulse(),
   onSpawnWishLantern: () => spawnWishWithSplash(),
   onFocusExhibit: (id) => {
-    if (state.act !== 'room') {
-      goAct('room', true).then(() => focusExhibit(id));
+    if (id === 'atlas' || id === 'river' || id === 'singularity') {
+      if (state.act !== 'shop') goAct('shop', true).then(() => setRealm(id));
+      else setRealm(id);
+    } else if (id === 'photo' || id === 'moyan' || id === 'lab') {
+      if (state.act !== 'shop') goAct('shop', true).then(() => focusStudyItem(id));
+      else focusStudyItem(id);
     } else {
-      focusExhibit(id);
+      if (state.act !== 'shop') goAct('shop', true);
+      else setRealm('study');
     }
   },
   onSelectCity: (cityName) => {
@@ -744,7 +745,7 @@ const modals = createShopModals({
 });
 
 /* =========================================================================
-   6. ACT ATMOSPHERE, HUD SYNC & SPATIAL MARKERS
+   6. ACT ATMOSPHERE, HUD SYNC & LIGHTWEIGHT SPATIAL MARKERS
    ========================================================================= */
 function setCameraFov(fov) {
   if (Math.abs(camera.fov - fov) > 0.01) {
@@ -753,67 +754,36 @@ function setCameraFov(fov) {
   }
 }
 
-function applyActAtmosphere(act) {
-  galaxyAct.group.visible = (act === 'galaxy');
-  descentRig.horizonGroup.visible = (act === 'horizon');
-  sunflowerAct.group.visible = (act === 'sunflower');
-  roomAct.group.visible = (act === 'room');
+function applyActAtmosphere(act, realm = state.realm) {
+  sunflowerAct.group.visible = (act === 'meadow');
+  roomAct.group.visible = (act === 'shop');
 
-  if (act === 'galaxy') {
-    scene.background.setHex(0x050712);
-    scene.fog = null;
-    globalAmbient.color.setHex(0x88a2cc);
-    globalAmbient.intensity = 0.26;
-    bloomPass.strength = 0.36;
-    bloomPass.threshold = 0.82;
-    renderer.toneMappingExposure = 1.06;
-  } else if (act === 'horizon') {
-    scene.background.setHex(0x02050c);
-    scene.fog = null;
-    globalAmbient.color.setHex(0x8aa8d8);
-    globalAmbient.intensity = 0.24;
-    bloomPass.strength = 0.48;
-    bloomPass.threshold = 0.74;
-    renderer.toneMappingExposure = 1.08;
-  } else if (act === 'sunflower') {
+  if (act === 'meadow') {
     scene.background.setHex(0x160f22);
-    // Blue-Hour dusk twilight fog harmonizing Act II shadow black levels with Acts I & III
-    scene.fog = new THREE.FogExp2(0x1d1328, 0.0095);
+    scene.fog = new THREE.FogExp2(0x1d1328, 0.0088);
     globalAmbient.color.setHex(0x8878a4);
     globalAmbient.intensity = 0.24;
-    bloomPass.strength = 0.30;
-    bloomPass.threshold = 0.84;
-    renderer.toneMappingExposure = 1.04;
+    selectiveBloom.intensity = 0.68;
   } else {
-    // ACT III ROOM: ZERO GREY FOG! Crisp dark-walnut high-contrast gallery lighting!
-    scene.background.setHex(0x09070b);
+    scene.background.setHex(realm === 'singularity' ? 0x03040a : 0x09070b);
     scene.fog = null;
-    globalAmbient.color.setHex(0xdec6ae);
-    globalAmbient.intensity = 0.48;
-    bloomPass.strength = 0.28;
-    bloomPass.threshold = 0.88;
-    renderer.toneMappingExposure = 1.10;
+    globalAmbient.color.setHex(realm === 'singularity' ? 0x5c688a : 0xdec6ae);
+    globalAmbient.intensity = realm === 'singularity' ? 0.16 : 0.44;
+    selectiveBloom.intensity = realm === 'singularity' ? 0.96 : 0.64;
   }
 }
 
 function warmUpActShaders(actName) {
-  if (
-    state.transition ||
-    state.previewDive >= 0 ||
-    state.previewDoorWipe >= 0 ||
-    state.previewCrossJump >= 0 ||
-    state.previewRise >= 0 ||
-    state.previewExitRoom >= 0
-  ) {
+  if (state.transition || state.previewDoorWipe >= 0 || state.previewExitRoom >= 0) {
     return;
   }
   const prevPos = camera.position.clone();
   const prevQuat = camera.quaternion.clone();
   const prevFov = camera.fov;
-  applyActAtmosphere(actName);
+  applyActAtmosphere(actName, state.realm);
   camera.updateMatrixWorld(true);
   transitionCompositor.warmUp(() => renderer.render(scene, camera));
-  applyActAtmosphere(state.act);
+  applyActAtmosphere(state.act, state.realm);
   camera.position.copy(prevPos);
   camera.quaternion.copy(prevQuat);
   setCameraFov(prevFov);
@@ -822,18 +792,25 @@ function warmUpActShaders(actName) {
 
 function syncHudUI() {
   const displayAct = state.transitionTargetAct || state.act;
+  state.focusedExhibit = state.realm === 'study' ? state.studyFocus : state.realm;
+
   document.body.dataset.act = displayAct;
+  document.body.dataset.realm = state.realm;
   document.body.dataset.inspect = state.focusedExhibit || 'none';
+
+  const dialDeg = ROOM_REALMS[state.realm]?.dialDeg ?? 0;
+  document.documentElement.style.setProperty('--dial-deg', `${dialDeg}deg`);
 
   const badge = document.getElementById('hud-act-badge');
   if (badge) {
-    if (displayAct === 'galaxy') badge.textContent = 'ACT I · 旋臂银河';
-    else if (displayAct === 'sunflower') badge.textContent = 'ACT II · 紫金花海';
-    else if (state.focusedExhibit) {
-      const ex = getExhibitById(state.focusedExhibit);
-      badge.textContent = `ACT III · ${ex ? ex.name : '微缩奇珍阁'}`;
+    if (displayAct === 'meadow') {
+      badge.textContent = 'ACT I · 暮色花海';
+    } else if (state.realm === 'study' && state.studyFocus) {
+      const ex = getExhibitById(state.studyFocus);
+      badge.textContent = `ACT II · ${ex ? ex.name : '微光文房'}`;
     } else {
-      badge.textContent = 'ACT III · 微缩奇珍阁';
+      const rm = ROOM_REALMS[state.realm] || ROOM_REALMS.study;
+      badge.textContent = `ACT II · ${rm.name}`;
     }
   }
 
@@ -841,47 +818,49 @@ function syncHudUI() {
     btn.classList.toggle('is-active', btn.dataset.actTarget === displayAct);
   });
 
-  const inTransition = Boolean(state.transition) ||
-    state.previewDive >= 0 ||
-    state.previewDoorWipe >= 0 ||
-    state.previewCrossJump >= 0 ||
-    state.previewRise >= 0 ||
-    state.previewExitRoom >= 0;
-  const galaxyBar = document.getElementById('act-galaxy-bar');
-  const sunflowerBar = document.getElementById('act-sunflower-bar');
-  const exhibitDock = document.getElementById('exhibit-dock');
-  const inspectHint = document.getElementById('inspect-hint');
+  const inTransition = Boolean(state.transition) || state.previewDoorWipe >= 0 || state.previewExitRoom >= 0;
+  const meadowBar = document.getElementById('act-meadow-bar');
+  const compassDock = document.getElementById('compass-dock');
+  const studySubbar = document.getElementById('study-subbar');
+  const storyCue = document.getElementById('realm-story-cue');
 
-  if (galaxyBar) galaxyBar.hidden = inTransition || (state.act !== 'galaxy');
-  if (sunflowerBar) sunflowerBar.hidden = inTransition || (state.act !== 'sunflower');
-  if (exhibitDock) exhibitDock.hidden = inTransition || (state.act !== 'room');
-  if (inspectHint) inspectHint.hidden = inTransition || !(state.act === 'room' && state.focusedExhibit);
+  if (meadowBar) meadowBar.hidden = inTransition || (state.act !== 'meadow');
+  if (compassDock) compassDock.hidden = inTransition || (state.act !== 'shop');
+  if (studySubbar) studySubbar.hidden = inTransition || !(state.act === 'shop' && state.realm === 'study');
 
-  document.querySelectorAll('.exhibit-pill[data-exhibit]').forEach((btn) => {
-    const isAct = btn.dataset.exhibit === state.focusedExhibit;
+  if (storyCue) {
+    const rm = ROOM_REALMS[state.realm] || ROOM_REALMS.study;
+    storyCue.textContent = rm.cueText;
+    storyCue.dataset.nextRealm = rm.nextRealm;
+  }
+
+  document.querySelectorAll('.realm-pill[data-realm]').forEach((btn) => {
+    const isAct = btn.dataset.realm === state.realm;
     btn.classList.toggle('is-active', isAct);
-    if (isAct) {
-      btn.scrollIntoView?.({ behavior: 'auto', inline: 'center', block: 'nearest' });
-    }
+    btn.setAttribute('aria-pressed', String(isAct));
   });
-  const overviewBtn = document.getElementById('btn-room-overview');
-  if (overviewBtn) overviewBtn.classList.toggle('is-active', state.act === 'room' && !state.focusedExhibit);
+
+  document.querySelectorAll('.study-chip[data-study]').forEach((btn) => {
+    const target = btn.dataset.study === 'none' ? null : btn.dataset.study;
+    const isAct = state.realm === 'study' && state.studyFocus === target;
+    btn.classList.toggle('is-active', isAct);
+  });
 
   modals.renderExhibitDeck(true);
 }
 
-/* ---------- Spatial 3D-Projected Floating Pins ---------- */
+/* ---------- Lightweight Spatial Pins (Zero Crowded Numbered Plaques!) ---------- */
 const markerLayer = document.getElementById('spatial-markers');
 const markerNodes = new Map();
 const projVec = new THREE.Vector3();
 
-function ensureMarker(id, label, sub, onClick) {
+function ensureMarker(id, label, sub, onClick, isWhisper = false) {
   if (!markerLayer) return null;
   let el = markerNodes.get(id);
   if (!el) {
     el = document.createElement('button');
     el.type = 'button';
-    el.className = 'spatial-pin';
+    el.className = isWhisper ? 'spatial-pin is-study-whisper' : 'spatial-pin';
     el.innerHTML = `<span class="pin-dot"></span><span class="pin-label">${label}</span>${sub ? `<span class="pin-sub">${sub}</span>` : ''}`;
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -898,11 +877,11 @@ function updateSpatialMarkers() {
   const activeIds = new Set();
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const placePin = (id, worldPos, label, sub, onClick) => {
-    const el = ensureMarker(id, label, sub, onClick);
+  const placePin = (id, worldPos, label, sub, onClick, isWhisper = false) => {
+    const el = ensureMarker(id, label, sub, onClick, isWhisper);
     if (!el) return;
     projVec.copy(worldPos).project(camera);
-    const onScreen = projVec.z > -1 && projVec.z < 1 && projVec.x > -0.98 && projVec.x < 0.98 && projVec.y > -0.84 && projVec.y < 0.86;
+    const onScreen = projVec.z > -1 && projVec.z < 1 && projVec.x > -0.96 && projVec.x < 0.96 && projVec.y > -0.82 && projVec.y < 0.84;
     if (!onScreen) {
       el.hidden = true;
       el.style.opacity = '0';
@@ -913,7 +892,7 @@ function updateSpatialMarkers() {
     const compact = w <= 680;
     const padX = compact ? 64 : 84;
     const padTop = compact ? 112 : 94;
-    const padBot = compact ? (state.act === 'room' ? 118 : 96) : 84;
+    const padBot = compact ? (state.act === 'shop' ? 128 : 96) : 90;
     const sx = clamp((projVec.x * 0.5 + 0.5) * w, padX, Math.max(padX, w - padX));
     const sy = clamp((-projVec.y * 0.5 + 0.5) * h, padTop, Math.max(padTop, h - padBot));
     el.hidden = false;
@@ -922,26 +901,15 @@ function updateSpatialMarkers() {
     el.style.pointerEvents = 'auto';
   };
 
-const beaconPinVec = new THREE.Vector3();
-
-  if (!state.transition && state.previewDive < 0 && state.previewDoorWipe < 0 && state.previewCrossJump < 0 && state.previewRise < 0 && state.previewExitRoom < 0) {
-    if (state.act === 'galaxy') {
-      galaxyAct.getBeaconWorldPos(beaconPinVec);
-      beaconPinVec.y += 0.72;
-      placePin('planet', beaconPinVec, '清舟星', '跃迁穿云降落', () => startCloudBreakDive());
-    } else if (state.act === 'sunflower') {
-      placePin('cottage', new THREE.Vector3(0.0, 4.45, -15.4), '清舟杂货铺', '随萤火虫入屋', () => startEnterRoomTransition());
-    } else if (state.act === 'room' && !state.focusedExhibit) {
-      const pinOffsets = {
-        photo: new THREE.Vector3(-4.15, 2.20, 1.32),
-        moyan: new THREE.Vector3(-2.55, 2.15, -2.50),
-        lab: new THREE.Vector3(2.55, 2.20, -2.50),
-        atlas: new THREE.Vector3(0.0, 2.08, 0.65),
-        river: new THREE.Vector3(4.15, 2.32, 1.32)
-      };
-      for (const ex of ROOM_EXHIBITS) {
-        placePin(`ex-${ex.id}`, pinOffsets[ex.id], `${ex.idx} ${ex.name}`, '', () => focusExhibit(ex.id));
-      }
+  if (!state.transition && state.previewDoorWipe < 0 && state.previewExitRoom < 0) {
+    if (state.act === 'meadow') {
+      // Anchored beside the warm porch lantern rather than covering the upper gable window (UI-02)
+      placePin('cottage', new THREE.Vector3(1.74, 2.92, -15.35), '清舟杂货铺', '随萤火虫入屋', () => startEnterRoomTransition(), false);
+    } else if (state.act === 'shop' && state.realm === 'study' && !state.studyFocus) {
+      // Only 3 quiet breathing study whispers (no 5 crowded numbered plaques!)
+      placePin('study-photo', new THREE.Vector3(-4.45, 2.02, 1.32), '摄影暗箱', '', () => focusStudyItem('photo'), true);
+      placePin('study-moyan', new THREE.Vector3(-2.55, 1.98, -2.50), '墨盐诗卷', '', () => focusStudyItem('moyan'), true);
+      placePin('study-lab', new THREE.Vector3(2.55, 2.02, -2.42), '植物标本', '', () => focusStudyItem('lab'), true);
     }
   }
 
@@ -955,16 +923,16 @@ const beaconPinVec = new THREE.Vector3();
 }
 
 /* =========================================================================
-   7. TRANSITIONS & ACT / EXHIBIT NAVIGATION
+   7. CAMERA POSES, REALM COMPASS SWITCHING & SMOOTH TRANSITIONS
    ========================================================================= */
 function getSunflowerCameraPose(walk, ptrX = 0, ptrY = 0, yaw = 0, pitch = 0) {
   const z = 9.4 - walk * 17.5;
   const cx = sunflowerAct.pathCenterX(z);
   const gy = sunflowerAct.groundY(cx, z);
   const xOffset = -0.85 * (1.0 - walk);
-  const pos = new THREE.Vector3(cx + xOffset + ptrX * 0.42, gy + 1.95 + ptrY * 0.22, z);
+  const pos = new THREE.Vector3(cx + xOffset + ptrX * 0.40, gy + 1.95 + ptrY * 0.20, z);
   const lookZ = Math.max(-18.5, z - 16.0);
-  const baseLook = new THREE.Vector3(sunflowerAct.pathCenterX(lookZ) * 0.5 + ptrX * 0.25, 2.35 + ptrY * 0.18, lookZ);
+  const baseLook = new THREE.Vector3(sunflowerAct.pathCenterX(lookZ) * 0.5 + ptrX * 0.22, 2.35 + ptrY * 0.16, lookZ);
   if (Math.abs(yaw) < 1e-4 && Math.abs(pitch) < 1e-4) {
     return { pos, look: baseLook };
   }
@@ -973,7 +941,7 @@ function getSunflowerCameraPose(walk, ptrX = 0, ptrY = 0, yaw = 0, pitch = 0) {
   const baseYaw = Math.atan2(baseDir.x, baseDir.z);
   const basePitch = Math.asin(clamp(baseDir.y / baseDist, -0.95, 0.95));
   const yAng = baseYaw - yaw;
-  const pAng = clamp(basePitch + pitch, -0.45, 0.75);
+  const pAng = clamp(basePitch + pitch, -0.45, 0.78);
   const look = new THREE.Vector3(
     pos.x + Math.sin(yAng) * Math.cos(pAng) * baseDist,
     pos.y + Math.sin(pAng) * baseDist,
@@ -982,198 +950,86 @@ function getSunflowerCameraPose(walk, ptrX = 0, ptrY = 0, yaw = 0, pitch = 0) {
   return { pos, look };
 }
 
-function getInspectCameraPose(ex, yaw, pitch, dist) {
-  const cosP = Math.cos(pitch);
-  const pos = new THREE.Vector3(
-    ex.target.x + Math.sin(yaw) * cosP * dist,
-    ex.target.y + Math.sin(pitch) * dist,
-    ex.target.z + Math.cos(yaw) * cosP * dist
-  );
-  return { pos, look: ex.target.clone() };
-}
-
-function clearTransitionVeil() {
-  const veil = document.getElementById('matchcut-veil');
-  if (veil) {
-    veil.style.opacity = '0';
-    delete veil.dataset.veil;
-  }
-}
-
-function prepareTransitionStart(targetAct) {
-  state.focusedExhibit = null;
-  state.hoveredExhibit = null;
-  state.hoveredObjectName = null;
-  state.transitionTargetAct = targetAct;
-  document.activeElement?.blur?.();
-  clearTransitionVeil();
-  syncHudUI();
-}
-
-function startCloudBreakDive() {
-  if (state.transition) return;
-  playChimeSound();
-  prepareTransitionStart('sunflower');
-  ensureSunflowerCottageLoaded().catch(() => {});
-  ensureRoomLoaded().catch(() => {});
-  if (prefersReducedMotion) {
-    goAct('sunflower', true);
-    return;
-  }
-  state.transition = {
-    kind: 'dive',
-    startMs: null,
-    dur: 2.85,
-    startPos: camPos.clone(),
-    startLook: camLook.clone()
+function getInspectPoseFromExhibit(ex) {
+  const cosP = Math.cos(ex.defaultPitch);
+  return {
+    pos: new THREE.Vector3(
+      ex.target.x + Math.sin(ex.defaultYaw) * cosP * ex.defaultDist,
+      ex.target.y + Math.sin(ex.defaultPitch) * ex.defaultDist,
+      ex.target.z + Math.cos(ex.defaultYaw) * cosP * ex.defaultDist
+    ),
+    look: ex.target.clone()
   };
 }
 
-function startRiseToGalaxy() {
-  if (state.transition) return;
-  playChimeSound();
-  prepareTransitionStart('galaxy');
-  if (prefersReducedMotion) {
-    goAct('galaxy', true);
+function configureShopControls(realm, studyFocus, instant = false) {
+  if (state.act !== 'shop') {
+    shopControls.enabled = false;
     return;
   }
-  state.transition = {
-    kind: 'rise',
-    startMs: null,
-    dur: 1.85,
-    startPos: camPos.clone(),
-    startLook: camLook.clone()
-  };
-}
+  const modalOpen = !document.getElementById('darkroom-modal')?.hidden ||
+    !document.getElementById('dossier-modal')?.hidden ||
+    !document.getElementById('ink-atlas')?.hidden;
+  shopControls.enabled = !modalOpen && !state.transition;
 
-async function startEnterRoomTransition() {
-  if (state.transition) return;
-  playChimeSound();
-  prepareTransitionStart('room');
-  await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
-  if (prefersReducedMotion) {
-    goAct('room', true);
-    return;
-  }
-  state.transition = {
-    kind: 'enterRoom',
-    startMs: null,
-    dur: 2.10,
-    startPos: camPos.clone(),
-    startLook: camLook.clone()
-  };
-}
-
-function startExitRoomToSunflower() {
-  if (state.transition) return;
-  playWoodTapSound();
-  prepareTransitionStart('sunflower');
-  if (prefersReducedMotion) {
-    goAct('sunflower', true);
-    return;
-  }
-  state.transition = {
-    kind: 'exitRoom',
-    startMs: null,
-    dur: 1.25,
-    startPos: camPos.clone(),
-    startLook: camLook.clone()
-  };
-}
-
-async function startCrossActJump(targetAct) {
-  if (state.transition || state.act === targetAct) return;
-  playChimeSound();
-  prepareTransitionStart(targetAct);
-  if (targetAct === 'sunflower') await ensureSunflowerCottageLoaded();
-  if (targetAct === 'room') await ensureRoomLoaded();
-  if (prefersReducedMotion) {
-    goAct(targetAct, true);
-    return;
-  }
-  state.transition = {
-    kind: 'crossJump',
-    sourceAct: state.act,
-    targetAct,
-    startMs: null,
-    dur: 0.95,
-    startPos: camPos.clone(),
-    startLook: camLook.clone()
-  };
-}
-
-async function goAct(act, instant = false) {
-  if (act === 'sunflower') await ensureSunflowerCottageLoaded();
-  if (act === 'room') await ensureRoomLoaded();
-  if (!instant && !prefersReducedMotion && state.act !== act) {
-    if (state.act === 'galaxy' && act === 'sunflower') {
-      startCloudBreakDive();
-      return;
-    }
-    if (state.act === 'sunflower' && act === 'galaxy') {
-      startRiseToGalaxy();
-      return;
-    }
-    if (state.act === 'sunflower' && act === 'room') {
-      startEnterRoomTransition();
-      return;
-    }
-    if (state.act === 'room' && act === 'sunflower') {
-      startExitRoomToSunflower();
-      return;
-    }
-    startCrossActJump(act);
-    return;
-  }
-  state.transition = null;
-  state.transitionTargetAct = null;
-  state.previewDive = -1;
-  state.previewDoorWipe = -1;
-  state.previewCrossJump = -1;
-  state.previewRise = -1;
-  state.previewExitRoom = -1;
-  state.act = act;
-  if (act !== 'room') state.focusedExhibit = null;
-  setCameraFov(getActBaseFov(act, state.focusedExhibit));
-  clearTransitionVeil();
-  applyActAtmosphere(act);
-  if (act === 'galaxy') {
-    const cosP = Math.cos(state.galaxyPitch);
-    camPos.set(
-      Math.sin(state.galaxyYaw) * cosP * state.galaxyDist,
-      Math.sin(state.galaxyPitch) * state.galaxyDist,
-      Math.cos(state.galaxyYaw) * cosP * state.galaxyDist
-    );
-    camLook.set(0.0, 0.0, 0.0);
-  } else if (act === 'sunflower') {
-    state.sunflowerWalk = 0;
-    state.targetSunflowerWalk = 0;
-    state.sunflowerYaw = 0;
-    state.targetSunflowerYaw = 0;
-    state.sunflowerPitch = 0;
-    state.targetSunflowerPitch = 0;
-    sunflowerAct.setDoorOpen(0, true);
-    const pose = getSunflowerCameraPose(0, 0, 0, 0, 0);
-    camPos.copy(pose.pos);
-    camLook.copy(pose.look);
-  } else if (act === 'room') {
-    state.roomOverviewPanX = 0;
-    state.targetRoomOverviewPanX = 0;
-    if (state.focusedExhibit) {
-      const ex = getExhibitById(state.focusedExhibit);
-      if (ex) {
-        const pose = getInspectCameraPose(ex, state.inspectYaw, state.inspectPitch, state.inspectDist);
-        camPos.copy(pose.pos);
-        camLook.copy(pose.look);
-      }
+  let posePos;
+  let poseLook;
+  if (realm === 'study') {
+    if (studyFocus) {
+      const ex = getExhibitById(studyFocus);
+      const p = getInspectPoseFromExhibit(ex);
+      posePos = p.pos;
+      poseLook = p.look;
+      shopControls.minAzimuthAngle = ex.minYaw;
+      shopControls.maxAzimuthAngle = ex.maxYaw;
+      shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
+      shopControls.maxPolarAngle = Math.min(Math.PI * 0.49, Math.PI * 0.5 - ex.minPitch);
+      shopControls.minDistance = ex.minDist;
+      shopControls.maxDistance = ex.maxDist;
     } else {
-      camPos.copy(ROOM_OVERVIEW_POS);
-      camLook.copy(ROOM_OVERVIEW_TARGET);
+      const rm = ROOM_REALMS.study;
+      posePos = rm.pos;
+      poseLook = rm.target;
+      shopControls.minAzimuthAngle = isCompactMobile() ? -0.58 : -0.34;
+      shopControls.maxAzimuthAngle = isCompactMobile() ? 0.58 : 0.34;
+      shopControls.minPolarAngle = 0.88;
+      shopControls.maxPolarAngle = 1.46;
+      shopControls.minDistance = 6.0;
+      shopControls.maxDistance = 10.8;
     }
+  } else if (realm === 'singularity') {
+    const rm = ROOM_REALMS.singularity;
+    posePos = rm.pos;
+    poseLook = rm.target;
+    shopControls.minAzimuthAngle = -Infinity;
+    shopControls.maxAzimuthAngle = Infinity;
+    shopControls.minPolarAngle = 0.25;
+    shopControls.maxPolarAngle = 1.48;
+    shopControls.minDistance = 1.85;
+    shopControls.maxDistance = 4.6;
+  } else {
+    const ex = getExhibitById(realm);
+    const p = getInspectPoseFromExhibit(ex);
+    posePos = p.pos;
+    poseLook = p.look;
+    shopControls.minAzimuthAngle = ex.minYaw;
+    shopControls.maxAzimuthAngle = ex.maxYaw;
+    shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
+    shopControls.maxPolarAngle = Math.min(Math.PI * 0.49, Math.PI * 0.5 - ex.minPitch);
+    shopControls.minDistance = ex.minDist;
+    shopControls.maxDistance = ex.maxDist;
   }
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  syncHudUI();
+
+  shopControls.setLookAt(
+    posePos.x, posePos.y, posePos.z,
+    poseLook.x, poseLook.y, poseLook.z,
+    !instant
+  );
+  if (instant) {
+    shopControls.update(0.1);
+    camPos.copy(camera.position);
+    shopControls.getTarget(camLook);
+  }
 }
 
 function setDeckCollapsed(collapsed) {
@@ -1190,57 +1046,135 @@ function setDeckCollapsed(collapsed) {
   }
 }
 
-function focusExhibit(id, instant = false) {
-  if (!id) {
-    state.focusedExhibit = null;
-    state.targetRoomOverviewPanX = 0;
-    if (instant) state.roomOverviewPanX = 0;
+function setRealm(realm, instant = false) {
+  if (!ROOM_REALMS[realm]) return;
+  state.realm = realm;
+  if (realm !== 'study') state.studyFocus = null;
+  document.activeElement?.blur?.();
+  if (!instant) playChimeSound();
+  applyActAtmosphere(state.act, state.realm);
+  setCameraFov(getActBaseFov(state.act, state.realm, state.studyFocus));
+  if (state.act === 'shop') {
+    configureShopControls(state.realm, state.studyFocus, instant);
+    setDeckCollapsed(isCompactMobile() && realm !== 'study');
+  }
+  syncHudUI();
+}
+
+function focusStudyItem(itemId, instant = false) {
+  if (state.act !== 'shop') return;
+  if (!itemId) {
+    state.realm = 'study';
+    state.studyFocus = null;
     document.activeElement?.blur?.();
-    playWoodTapSound();
-    if (instant) {
-      setCameraFov(getActBaseFov('room', null));
-      camPos.copy(ROOM_OVERVIEW_POS);
-      camLook.copy(ROOM_OVERVIEW_TARGET);
-      camera.position.copy(camPos);
-      camera.lookAt(camLook);
-    }
-    syncHudUI();
+    if (!instant) playWoodTapSound();
+  } else {
+    state.realm = 'study';
+    state.studyFocus = itemId;
+    document.activeElement?.blur?.();
+    if (!instant) playChimeSound();
+    setDeckCollapsed(isCompactMobile());
+  }
+  applyActAtmosphere('shop', 'study');
+  setCameraFov(getActBaseFov('shop', 'study', state.studyFocus));
+  configureShopControls('study', state.studyFocus, instant);
+  syncHudUI();
+}
+
+function clearTransitionVeil() {
+  const veil = document.getElementById('matchcut-veil');
+  if (veil) {
+    veil.style.opacity = '0';
+    delete veil.dataset.veil;
+  }
+}
+
+function prepareTransitionStart(targetAct) {
+  state.hoveredExhibit = null;
+  state.hoveredObjectName = null;
+  state.transitionTargetAct = targetAct;
+  shopControls.enabled = false;
+  document.activeElement?.blur?.();
+  clearTransitionVeil();
+  syncHudUI();
+}
+
+async function startEnterRoomTransition() {
+  if (state.transition || state.act === 'shop') return;
+  playChimeSound();
+  prepareTransitionStart('shop');
+  await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
+  if (prefersReducedMotion) {
+    goAct('shop', true);
     return;
   }
-  const ex = getExhibitById(id);
-  if (!ex) return;
-  state.focusedExhibit = ex.id;
-  state.targetInspectYaw = ex.defaultYaw;
-  state.targetInspectPitch = ex.defaultPitch;
-  state.targetInspectDist = ex.defaultDist;
-  if (instant) {
-    setCameraFov(getActBaseFov('room', ex.id));
-    state.inspectYaw = ex.defaultYaw;
-    state.inspectPitch = ex.defaultPitch;
-    state.inspectDist = ex.defaultDist;
-    const pose = getInspectCameraPose(ex, ex.defaultYaw, ex.defaultPitch, ex.defaultDist);
+  state.transition = {
+    kind: 'enterRoom',
+    startMs: null,
+    dur: 2.05,
+    startPos: camPos.clone(),
+    startLook: camLook.clone()
+  };
+}
+
+function startExitRoomToMeadow() {
+  if (state.transition || state.act === 'meadow') return;
+  playWoodTapSound();
+  prepareTransitionStart('meadow');
+  if (prefersReducedMotion) {
+    goAct('meadow', true);
+    return;
+  }
+  state.transition = {
+    kind: 'exitRoom',
+    startMs: null,
+    dur: 1.20,
+    startPos: camPos.clone(),
+    startLook: camLook.clone()
+  };
+}
+
+async function goAct(act, instant = false) {
+  const target = act === 'shop' ? 'shop' : 'meadow';
+  if (target === 'meadow') await ensureSunflowerCottageLoaded();
+  if (target === 'shop') await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
+  if (!instant && !prefersReducedMotion && state.act !== target) {
+    if (target === 'shop') {
+      await startEnterRoomTransition();
+      return;
+    }
+    startExitRoomToMeadow();
+    return;
+  }
+
+  state.transition = null;
+  state.transitionTargetAct = null;
+  state.previewDoorWipe = -1;
+  state.previewExitRoom = -1;
+  state.act = target;
+  if (target === 'meadow') {
+    state.sunflowerWalk = state.targetSunflowerWalk = 0;
+    state.sunflowerYaw = state.targetSunflowerYaw = 0;
+    state.sunflowerPitch = state.targetSunflowerPitch = 0;
+    sunflowerAct.setDoorOpen(0, true);
+    shopControls.enabled = false;
+    const pose = getSunflowerCameraPose(0, 0, 0, 0, 0);
     camPos.copy(pose.pos);
     camLook.copy(pose.look);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
   } else {
-    playChimeSound();
+    configureShopControls(state.realm, state.studyFocus, true);
   }
-  setDeckCollapsed(isCompactMobile());
+  setCameraFov(getActBaseFov(state.act, state.realm, state.studyFocus));
+  clearTransitionVeil();
+  applyActAtmosphere(state.act, state.realm);
+  syncBloomSelection();
   syncHudUI();
 }
 
-function stepExhibit(delta) {
-  if (state.act !== 'room') return;
-  const idx = ROOM_EXHIBITS.findIndex((e) => e.id === state.focusedExhibit);
-  const nextIdx = idx < 0
-    ? (delta > 0 ? 0 : ROOM_EXHIBITS.length - 1)
-    : (idx + delta + ROOM_EXHIBITS.length) % ROOM_EXHIBITS.length;
-  focusExhibit(ROOM_EXHIBITS[nextIdx].id);
-}
-
 /* =========================================================================
-   8. POINTER DRAG-ORBIT, SCROLL ZOOM, RAYCASTING & KEYBOARD CONTROLS
+   8. POINTER CONTROLS, RAYCASTING & KEYBOARD SHORTCUTS
    ========================================================================= */
 const raycaster = new THREE.Raycaster();
 const ptrVec = new THREE.Vector2();
@@ -1257,16 +1191,12 @@ function pickUnderPointer(clientX, clientY) {
   );
   raycaster.setFromCamera(ptrVec, camera);
 
-  if (state.act === 'galaxy') {
-    const hits = raycaster.intersectObjects(galaxyAct.hitTargets, false);
-    return hits.length ? hits[0].object : null;
-  }
-  if (state.act === 'sunflower') {
+  if (state.act === 'meadow') {
     const hits = raycaster.intersectObjects(sunflowerAct.hitTargets, false);
     return hits.length ? hits[0].object : null;
   }
-  if (state.act === 'room') {
-    if (!state.focusedExhibit) {
+  if (state.act === 'shop') {
+    if (state.realm === 'study' && !state.studyFocus) {
       const hits = raycaster.intersectObjects(roomAct.overviewHits, false);
       return hits.length ? hits[0].object : null;
     }
@@ -1282,7 +1212,7 @@ canvas.addEventListener('pointerdown', (e) => {
   dragMoved = 0;
   lastPtrX = e.clientX;
   lastPtrY = e.clientY;
-  canvas.setPointerCapture?.(e.pointerId);
+  if (state.act === 'meadow') canvas.setPointerCapture?.(e.pointerId);
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -1296,33 +1226,18 @@ canvas.addEventListener('pointermove', (e) => {
     lastPtrX = e.clientX;
     lastPtrY = e.clientY;
 
-    if (state.act === 'galaxy') {
-      state.galaxyUserAdjusted = true;
-      state.targetGalaxyYaw -= dx * 0.0052;
-      state.targetGalaxyPitch = clamp(state.targetGalaxyPitch + dy * 0.0042, 0.08, 1.32);
-    } else if (state.act === 'sunflower') {
+    if (state.act === 'meadow') {
       state.targetSunflowerYaw = clamp(state.targetSunflowerYaw - dx * 0.0042, -0.78, 0.78);
       state.targetSunflowerPitch = clamp(state.targetSunflowerPitch + dy * 0.0035, -0.22, 0.42);
-    } else if (state.act === 'room' && state.focusedExhibit) {
-      const ex = getExhibitById(state.focusedExhibit);
-      if (ex) {
-        state.targetInspectYaw = clamp(state.targetInspectYaw - dx * 0.0072, ex.minYaw, ex.maxYaw);
-        state.targetInspectPitch = clamp(state.targetInspectPitch + dy * 0.0058, ex.minPitch, ex.maxPitch);
-      }
-    } else if (state.act === 'room' && !state.focusedExhibit) {
-      const maxPan = isCompactMobile() ? 3.85 : 1.35;
-      const panRate = isCompactMobile() ? 0.016 : 0.008;
-      state.targetRoomOverviewPanX = clamp(state.targetRoomOverviewPanX - dx * panRate, -maxPan, maxPan);
+      return;
     }
-    return;
   }
 
-  // Hover affordance
   if (!state.transition) {
     const hit = pickUnderPointer(e.clientX, e.clientY);
     state.hoveredObjectName = hit?.userData?.__qzInteractiveName || null;
     state.hoveredExhibit = hit?.userData?.__qzExhibitId || null;
-    canvas.style.cursor = hit ? 'pointer' : (state.act === 'galaxy' || state.act === 'sunflower' || state.act === 'room' ? 'grab' : 'default');
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
   }
 });
 
@@ -1334,17 +1249,15 @@ canvas.addEventListener('pointerup', (e) => {
   const hit = pickUnderPointer(e.clientX, e.clientY);
   if (!hit) return;
 
-  if (state.act === 'galaxy' && hit.userData.__qzInteractiveName === 'Qingzhou_Planet') {
-    startCloudBreakDive();
-    return;
-  }
-  if (state.act === 'sunflower' && hit.userData.__qzInteractiveName === 'Sunflower_Cottage') {
+  if (state.act === 'meadow' && hit.userData.__qzInteractiveName === 'Sunflower_Cottage') {
     startEnterRoomTransition();
     return;
   }
-  if (state.act === 'room') {
-    if (!state.focusedExhibit && hit.userData.__qzExhibitId) {
-      focusExhibit(hit.userData.__qzExhibitId);
+  if (state.act === 'shop') {
+    if (state.realm === 'study' && !state.studyFocus && hit.userData.__qzExhibitId) {
+      const id = hit.userData.__qzExhibitId;
+      if (id === 'atlas' || id === 'river') setRealm(id);
+      else focusStudyItem(id);
       return;
     }
     const role = hit.userData.__qzRole;
@@ -1388,7 +1301,7 @@ canvas.addEventListener('pointerup', (e) => {
       }
     } else if (role === 'riverLantern' || role === 'riverCat') {
       document.getElementById('river-wish-input')?.focus();
-      modals.showToast('在右侧展签写下寄语，放出一盏微缩河灯 ✨');
+      modals.showToast('在展签写下寄语，放出一盏微缩河灯 ✨');
     }
   }
 });
@@ -1400,17 +1313,9 @@ canvas.addEventListener('wheel', (e) => {
     !document.getElementById('ink-atlas')?.hidden;
   if (openModal) return;
 
-  e.preventDefault();
-  if (state.act === 'galaxy') {
-    state.galaxyUserAdjusted = true;
-    state.targetGalaxyDist = clamp(state.targetGalaxyDist + e.deltaY * 0.015, 7.5, 34.0);
-  } else if (state.act === 'sunflower') {
+  if (state.act === 'meadow') {
+    e.preventDefault();
     state.targetSunflowerWalk = clamp(state.targetSunflowerWalk + e.deltaY * 0.00075, 0.0, 1.0);
-  } else if (state.act === 'room' && state.focusedExhibit) {
-    const ex = getExhibitById(state.focusedExhibit);
-    if (ex) {
-      state.targetInspectDist = clamp(state.targetInspectDist + e.deltaY * 0.0022, ex.minDist, ex.maxDist);
-    }
   }
 }, { passive: false });
 
@@ -1420,19 +1325,25 @@ function bindHudControls() {
     btn.addEventListener('click', () => goAct(btn.dataset.actTarget));
   });
 
-  document.getElementById('btn-dive-planet')?.addEventListener('click', () => startCloudBreakDive());
-  document.getElementById('btn-back-galaxy')?.addEventListener('click', () => startRiseToGalaxy());
   document.getElementById('btn-enter-room')?.addEventListener('click', () => startEnterRoomTransition());
-  document.getElementById('btn-back-sunflower')?.addEventListener('click', () => startExitRoomToSunflower());
+  document.getElementById('btn-back-meadow')?.addEventListener('click', () => startExitRoomToMeadow());
 
-  document.querySelectorAll('.exhibit-pill[data-exhibit]').forEach((btn) => {
-    btn.addEventListener('click', () => focusExhibit(btn.dataset.exhibit));
+  document.querySelectorAll('.realm-pill[data-realm]').forEach((btn) => {
+    btn.addEventListener('click', () => setRealm(btn.dataset.realm));
   });
-  document.getElementById('btn-exhibit-prev')?.addEventListener('click', () => stepExhibit(-1));
-  document.getElementById('btn-exhibit-next')?.addEventListener('click', () => stepExhibit(1));
-  document.getElementById('btn-room-overview')?.addEventListener('click', () => focusExhibit(null));
 
-  // Collapse/expand exhibit deck (with tap-on-collapsed-bar expand on mobile!)
+  document.getElementById('realm-story-cue')?.addEventListener('click', () => {
+    const rm = ROOM_REALMS[state.realm] || ROOM_REALMS.study;
+    setRealm(rm.nextRealm);
+  });
+
+  document.querySelectorAll('.study-chip[data-study]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.study === 'none' ? null : btn.dataset.study;
+      focusStudyItem(target);
+    });
+  });
+
   const deck = document.getElementById('station-deck');
   const deckHead = deck?.querySelector('.station-deck-head');
   const deckToggle = document.getElementById('btn-deck-toggle');
@@ -1458,12 +1369,14 @@ function bindHudControls() {
     if (!atlas) return;
     atlas.hidden = false;
     atlas.setAttribute('aria-hidden', 'false');
+    shopControls.enabled = false;
     modals.openModalFocus(atlas);
   };
   const closeAtlas = () => {
     if (!atlas) return;
     atlas.hidden = true;
     atlas.setAttribute('aria-hidden', 'true');
+    if (state.act === 'shop' && !state.transition) shopControls.enabled = true;
     modals.closeModalFocus();
   };
   document.getElementById('btn-menu-open')?.addEventListener('click', openAtlas);
@@ -1477,16 +1390,23 @@ function bindHudControls() {
       goAct(btn.dataset.atlasAct);
     });
   });
-  atlas?.querySelectorAll('[data-atlas-exhibit]').forEach((btn) => {
+  atlas?.querySelectorAll('[data-atlas-realm]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       closeAtlas();
-      const exId = btn.dataset.atlasExhibit;
-      if (state.act !== 'room') await goAct('room', true);
-      focusExhibit(exId);
+      const targetRealm = btn.dataset.atlasRealm;
+      if (state.act !== 'shop') await goAct('shop', true);
+      setRealm(targetRealm);
+    });
+  });
+  atlas?.querySelectorAll('[data-atlas-study]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      closeAtlas();
+      const itemId = btn.dataset.atlasStudy;
+      if (state.act !== 'shop') await goAct('shop', true);
+      focusStudyItem(itemId);
     });
   });
 
-  // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -1499,98 +1419,34 @@ function bindHudControls() {
       if (drOpen) { modals.closeDarkroomViewer(); return; }
       if (dsOpen) { modals.closeDossier(); return; }
       if (atOpen) { closeAtlas(); return; }
-      if (state.act === 'room' && state.focusedExhibit) { focusExhibit(null); return; }
+      if (state.act === 'shop' && state.realm === 'study' && state.studyFocus) {
+        focusStudyItem(null);
+      }
     }
     if (drOpen) {
       if (e.key === 'ArrowLeft') modals.stepDarkroomPhoto(-1);
       if (e.key === 'ArrowRight') modals.stepDarkroomPhoto(1);
-      return;
-    }
-    if (!dsOpen && !atOpen && state.act === 'room') {
-      if (e.key === 'ArrowLeft') stepExhibit(-1);
-      if (e.key === 'ArrowRight') stepExhibit(1);
     }
   });
 }
 
 /* =========================================================================
-   9. MAIN CINEMA RENDER LOOP & PHASE 3 SEAMLESS TRANSITION DIRECTOR
+   9. MAIN CINEMA RENDER LOOP & CLEAN OPTICAL TRANSITION DIRECTOR
    ========================================================================= */
 const clock = new THREE.Clock();
-const easeInPow = (t, k = 2.0) => Math.pow(clamp(t, 0, 1), k);
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const smoothstepJS = (e0, e1, x) => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
 };
 
-const ORBIT_START_POS = new THREE.Vector3(-4.5, 9.5, 29.0);
-const ORBIT_END_POS = new THREE.Vector3(0.4, 3.2, 5.5);
-const ORBIT_START_LOOK = new THREE.Vector3(0.0, -8.5, -24.0);
-const ORBIT_END_LOOK = new THREE.Vector3(0.1, -15.5, -24.0);
-
-const _vBeacon = new THREE.Vector3();
-const _vDir = new THREE.Vector3();
-const _vNear = new THREE.Vector3();
 const _vHigh = new THREE.Vector3();
-const _vLookHigh = new THREE.Vector3();
-const _vTmp = new THREE.Vector3();
-const _vProj = new THREE.Vector3();
-const _vGalPos = new THREE.Vector3();
-const _vGalLook = new THREE.Vector3();
-const _vHorPos = new THREE.Vector3();
-const _vHorLook = new THREE.Vector3();
 const _vMeadPos = new THREE.Vector3();
 const _vMeadLook = new THREE.Vector3();
 const _vRoomPos = new THREE.Vector3();
 const _vRoomLook = new THREE.Vector3();
-const _vStartPos = new THREE.Vector3();
-const _vStartLook = new THREE.Vector3();
-
-function projectScreenCenterUV(worldPos, cam) {
-  _vProj.copy(worldPos).project(cam);
-  return {
-    x: clamp(_vProj.x * 0.5 + 0.5, 0.12, 0.88),
-    y: clamp(_vProj.y * 0.5 + 0.5, 0.12, 0.88)
-  };
-}
-
-function getGalaxyRestingPose(yaw, pitch, dist) {
-  const cosP = Math.cos(pitch);
-  return {
-    pos: new THREE.Vector3(
-      Math.sin(yaw) * cosP * dist,
-      Math.sin(pitch) * dist,
-      Math.cos(yaw) * cosP * dist
-    ),
-    look: new THREE.Vector3(0, 0, 0)
-  };
-}
-
-function renderActScene(actName, pos, look, fov, elapsed, dt, opts = {}) {
-  applyActAtmosphere(actName);
-  setCameraFov(fov);
-  camera.position.copy(pos);
-  camera.lookAt(look);
-  camera.updateMatrixWorld(true);
-  if (actName === 'sunflower' && typeof opts.doorOpen === 'number') {
-    sunflowerAct.setDoorOpen(opts.doorOpen, true);
-  }
-  updateActiveWorldSimulations(elapsed, dt);
-  if (actName === 'horizon' && opts.updateDescent) {
-    descentRig.update(opts.diveP ?? 0.5, elapsed, camera, Boolean(opts.isRise), opts.starCenter || null);
-  }
-  if (opts.useMainComposer) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
-}
 
 function updateActiveWorldSimulations(elapsed, dt) {
-  if (galaxyAct.group.visible) {
-    galaxyAct.update(elapsed, dt, state.hoveredObjectName === 'Qingzhou_Planet', prefersReducedMotion, camera);
-  }
   if (sunflowerAct.group.visible) {
     sunflowerAct.update(elapsed, camera, state.smoothPtrX, state.smoothPtrY, state.sunflowerWalk, prefersReducedMotion, dt);
   }
@@ -1598,6 +1454,7 @@ function updateActiveWorldSimulations(elapsed, dt) {
     roomAct.update({
       elapsed,
       dt,
+      realm: state.realm,
       focusedExhibitId: state.focusedExhibit,
       hoveredExhibitId: state.hoveredExhibit,
       selectedSampleIdx: state.selectedSampleIdx,
@@ -1608,7 +1465,6 @@ function updateActiveWorldSimulations(elapsed, dt) {
     const ring = namedObjects.get('Atlas_Orbital_Ring');
     if (ring && !prefersReducedMotion) ring.rotation.y = elapsed * 0.14;
 
-    // Peaceful living buoyancy for all 6 Wupeng lantern boats + shader light tracking
     for (let i = 0; i < miniRiverBoats.length; i++) {
       const b = miniRiverBoats[i];
       if (!prefersReducedMotion) {
@@ -1643,124 +1499,35 @@ function updateActiveWorldSimulations(elapsed, dt) {
   }
 }
 
-function applyDiveFrame(p, startPos, startLook, elapsed, dt) {
-  clearTransitionVeil();
-  const baseFov = THREE.MathUtils.lerp(getActBaseFov('galaxy'), getActBaseFov('sunflower'), smoothstepJS(0.55, 0.95, p));
-  const fov = baseFov + 14 * Math.pow(Math.sin(p * Math.PI), 1.15);
-
-  // 1. Galaxy approach pose (p in [0, 0.42])
-  galaxyAct.getBeaconWorldPos(_vBeacon);
-  _vDir.copy(startPos).sub(_vBeacon).normalize();
-  _vNear.copy(_vBeacon).addScaledVector(_vDir, 0.85);
-  const tGal = clamp(p / 0.36, 0, 1);
-  const accelGal = easeInPow(tGal, 2.05);
-  _vGalPos.lerpVectors(startPos, _vNear, accelGal);
-  _vGalLook.lerpVectors(startLook, _vBeacon, easeOutCubic(Math.min(1, tGal * 1.45)));
-
-  // 2. Orbital planet horizon cruise pose (p in [0.22, 0.82])
-  const cruise = clamp((p - 0.22) / 0.58, 0, 1);
-  _vHorPos.lerpVectors(ORBIT_START_POS, ORBIT_END_POS, cruise);
-  _vHorLook.lerpVectors(ORBIT_START_LOOK, ORBIT_END_LOOK, cruise);
-
-  // 3. Meadow descent pose (p in [0.62, 1.00])
-  const endPose = getSunflowerCameraPose(0, 0, 0);
-  const decel = easeOutCubic(clamp((p - 0.62) / 0.38, 0, 1));
-  _vHigh.copy(endPose.pos).add(_vTmp.set(0, 9.5, 4.0));
-  _vLookHigh.copy(endPose.look).add(_vTmp.set(0, 2.4, -1.2));
-  _vMeadPos.lerpVectors(_vHigh, endPose.pos, decel);
-  _vMeadLook.lerpVectors(_vLookHigh, endPose.look, decel);
-
-  // Project beacon screen coordinate from current Galaxy pose for radial bridge origin
-  camera.fov = fov;
-  camera.updateProjectionMatrix();
-  camera.position.copy(_vGalPos);
-  camera.lookAt(_vGalLook);
+function renderActScene(actName, pos, look, fov, elapsed, dt, opts = {}) {
+  applyActAtmosphere(actName, state.realm);
+  setCameraFov(fov);
+  camera.position.copy(pos);
+  camera.lookAt(look);
   camera.updateMatrixWorld(true);
-  const starCenter = projectScreenCenterUV(_vBeacon, camera);
-
-  if (p < 0.22) {
-    camPos.copy(_vGalPos);
-    camLook.copy(_vGalLook);
-    renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt, { useMainComposer: true });
-    descentRig.update(p, elapsed, camera, false, starCenter);
-    descentRig.renderOverlay(renderer);
-  } else if (p < 0.42) {
-    const mix = smoothstepJS(0.22, 0.42, p);
-    transitionCompositor.renderInto('from', () => renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt));
-    transitionCompositor.renderInto('to', () => renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { updateDescent: true, diveP: p, starCenter }));
-    camPos.copy(_vHorPos);
-    camLook.copy(_vHorLook);
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-    camera.updateMatrixWorld(true);
-    transitionCompositor.composite({
-      mode: 'radial_star_bridge',
-      mix,
-      time: elapsed,
-      aspect: camera.aspect,
-      center: starCenter,
-      intensity: 0.78,
-      bloomBoost: 0.16
-    });
-    descentRig.update(p, elapsed, camera, false, starCenter);
-    descentRig.renderOverlay(renderer);
-  } else if (p < 0.62) {
-    camPos.copy(_vHorPos);
-    camLook.copy(_vHorLook);
-    renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { useMainComposer: true, updateDescent: true, diveP: p, starCenter });
-    descentRig.renderOverlay(renderer);
-  } else if (p < 0.82) {
-    if (p >= 0.72 && state.act !== 'sunflower') {
-      state.act = 'sunflower';
-      state.sunflowerWalk = 0;
-      state.targetSunflowerWalk = 0;
-      syncHudUI();
-    }
-    const mix = smoothstepJS(0.62, 0.82, p);
-    transitionCompositor.renderInto('from', () => renderActScene('horizon', _vHorPos, _vHorLook, fov, elapsed, dt, { updateDescent: true, diveP: p }));
-    transitionCompositor.renderInto('to', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 0 }));
-    camPos.copy(_vMeadPos);
-    camLook.copy(_vMeadLook);
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-    camera.updateMatrixWorld(true);
-    transitionCompositor.composite({
-      mode: 'cloud_wisps_dissolve',
-      mix,
-      time: elapsed,
-      aspect: camera.aspect,
-      intensity: 0.85,
-      bloomBoost: 0.18
-    });
-    descentRig.update(p, elapsed, camera, false, null);
-    descentRig.renderOverlay(renderer);
+  if (actName === 'meadow' && typeof opts.doorOpen === 'number') {
+    sunflowerAct.setDoorOpen(opts.doorOpen, true);
+  }
+  updateActiveWorldSimulations(elapsed, dt);
+  if (opts.useMainComposer) {
+    composer.render(dt);
   } else {
-    if (state.act !== 'sunflower') {
-      state.act = 'sunflower';
-      state.sunflowerWalk = 0;
-      state.targetSunflowerWalk = 0;
-      syncHudUI();
-    }
-    camPos.copy(_vMeadPos);
-    camLook.copy(_vMeadLook);
-    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
-    descentRig.update(p, elapsed, camera, false, null);
-    descentRig.renderOverlay(renderer);
+    renderer.render(scene, camera);
   }
 }
 
 function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const sunFov = getActBaseFov('sunflower');
-  const roomFov = getActBaseFov('room', null);
-  const fovBase = pEnter < 0.54 ? sunFov : THREE.MathUtils.lerp(sunFov, roomFov, smoothstepJS(0.54, 1.0, pEnter));
-  const fov = fovBase + 8 * Math.pow(Math.sin(pEnter * Math.PI), 1.2) * (1.0 - smoothstepJS(0.75, 1.0, pEnter));
+  const sunFov = getActBaseFov('meadow');
+  const roomFov = getActBaseFov('shop', 'study', null);
+  const fovBase = pEnter < 0.48 ? sunFov : THREE.MathUtils.lerp(sunFov, roomFov, smoothstepJS(0.48, 0.96, pEnter));
+  const fov = fovBase + 5 * Math.pow(Math.sin(pEnter * Math.PI), 1.15) * (1.0 - smoothstepJS(0.70, 1.0, pEnter));
   const doorOpen = clamp(pEnter / 0.30, 0, 1);
 
-  // Follow the stone garden path all the way up the steps and 0.53m INSIDE the open cottage doorway!
-  const uPath = clamp(pEnter / 0.78, 0, 1);
+  // Follow the stone garden path through the open cottage doorway deep into the warm threshold
+  const uPath = clamp(pEnter / 0.68, 0, 1);
   const walkT = 0.38 * uPath + 0.62 * smoothstepJS(0, 1, uPath);
-  const destZ = -16.85;
+  const destZ = -16.10;
   const curZ = THREE.MathUtils.lerp(startPos.z, destZ, walkT);
   const startBiasX = startPos.x - sunflowerAct.pathCenterX(startPos.z);
   const curX = sunflowerAct.pathCenterX(curZ) + startBiasX * (1.0 - Math.min(1, walkT * 1.45));
@@ -1770,123 +1537,67 @@ function renderWarmDoorFrame(pEnter, startPos, startLook, elapsed, dt) {
   const curY = THREE.MathUtils.lerp(Math.max(startPos.y, pathY), foyerY, Math.pow(walkT, 1.35));
   _vMeadPos.set(curX, curY, curZ);
 
-  const lookZ = THREE.MathUtils.lerp(startLook.z, -20.2, Math.min(1, walkT * 1.12));
+  const lookZ = THREE.MathUtils.lerp(startLook.z, -20.8, Math.min(1, walkT * 1.12));
   const lookX = sunflowerAct.pathCenterX(Math.max(-18.5, lookZ)) * (1.0 - Math.min(1, walkT * 1.2));
   const lookY = THREE.MathUtils.lerp(startLook.y, gyFoyer + 1.80, Math.min(1, walkT * 1.15));
   _vMeadLook.set(lookX, lookY, lookZ);
 
-  // Incoming Curiosity Room glide from interior entrance -> clear ROOM_OVERVIEW_POS
-  const roomProg = clamp((pEnter - 0.54) / 0.46, 0, 1);
+  const roomProg = clamp((pEnter - 0.48) / 0.52, 0, 1);
   const roomDecel = easeOutCubic(roomProg);
-  _vRoomPos.lerpVectors(_vHigh.set(0.0, 2.55, 10.20), ROOM_OVERVIEW_POS, roomDecel);
+  _vRoomPos.lerpVectors(_vHigh.set(0.0, 2.85, 9.70), ROOM_OVERVIEW_POS, roomDecel);
   _vRoomLook.copy(ROOM_OVERVIEW_TARGET);
 
-  if (pEnter < 0.54) {
+  if (pEnter < 0.48) {
     camPos.copy(_vMeadPos);
     camLook.copy(_vMeadLook);
-    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen });
-  } else if (pEnter < 0.80) {
-    if (pEnter >= 0.67 && state.act !== 'room') {
-      state.act = 'room';
-      state.focusedExhibit = null;
+    renderActScene('meadow', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen });
+  } else if (pEnter < 0.72) {
+    if (pEnter >= 0.60 && state.act !== 'shop') {
+      state.act = 'shop';
+      state.realm = 'study';
+      state.studyFocus = null;
+      syncBloomSelection();
       syncHudUI();
     }
-    const mix = smoothstepJS(0.54, 0.80, pEnter);
-    transitionCompositor.renderInto('from', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 1.0 }));
-    transitionCompositor.renderInto('to', () => renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt));
+    const mix = smoothstepJS(0.48, 0.72, pEnter);
+    transitionCompositor.renderInto('from', () => renderActScene('meadow', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 1.0 }));
+    transitionCompositor.renderInto('to', () => renderActScene('shop', _vRoomPos, _vRoomLook, fov, elapsed, dt));
     camPos.copy(_vRoomPos);
     camLook.copy(_vRoomLook);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
     transitionCompositor.composite({
-      mode: 'doorway_iris_bloom',
+      mode: 'gallery_vignette_dissolve',
       mix,
       time: elapsed,
       aspect: camera.aspect,
-      center: { x: 0.5, y: 0.5 },
       intensity: 1.0,
-      bloomBoost: 0.42
-    });
-  } else {
-    if (state.act !== 'room') {
-      state.act = 'room';
-      state.focusedExhibit = null;
-      syncHudUI();
-    }
-    camPos.copy(_vRoomPos);
-    camLook.copy(_vRoomLook);
-    renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
-  }
-}
-
-function renderRiseFrame(p, startPos, startLook, targetPos, targetLook, elapsed, dt) {
-  clearTransitionVeil();
-  const baseFov = THREE.MathUtils.lerp(getActBaseFov('sunflower'), getActBaseFov('galaxy'), smoothstepJS(0.30, 0.85, p));
-  const fov = baseFov + 8 * Math.sin(p * Math.PI);
-
-  // Outgoing Sunflower Meadow: gentle upward lift + tilt gaze toward deep twilight zenith stars
-  const upT = smoothstepJS(0.0, 0.72, p);
-  _vMeadPos.set(startPos.x, startPos.y + upT * 4.2, startPos.z + upT * 1.4);
-  _vMeadLook.set(
-    startLook.x * (1.0 - upT * 0.7),
-    THREE.MathUtils.lerp(startLook.y, 30.0, Math.pow(upT, 0.72)),
-    startLook.z - upT * 6.0
-  );
-
-  // Incoming Spiral Galaxy: smooth pull-back from mid-core distance into resting orbit
-  const galT = easeOutCubic(clamp((p - 0.34) / 0.66, 0, 1));
-  _vHigh.copy(targetPos).multiplyScalar(0.70);
-  _vGalPos.lerpVectors(_vHigh, targetPos, galT);
-  _vGalLook.copy(targetLook);
-
-  if (p < 0.34) {
-    camPos.copy(_vMeadPos);
-    camLook.copy(_vMeadLook);
-    renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
-  } else if (p < 0.72) {
-    if (p >= 0.54 && state.act !== 'galaxy') {
-      state.act = 'galaxy';
-      syncHudUI();
-    }
-    const mix = smoothstepJS(0.34, 0.72, p);
-    transitionCompositor.renderInto('from', () => renderActScene('sunflower', _vMeadPos, _vMeadLook, fov, elapsed, dt, { doorOpen: 0 }));
-    transitionCompositor.renderInto('to', () => renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt));
-    camPos.copy(_vGalPos);
-    camLook.copy(_vGalLook);
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-    camera.updateMatrixWorld(true);
-    transitionCompositor.composite({
-      mode: 'radial_star_bridge',
-      mix,
-      time: elapsed,
-      aspect: camera.aspect,
-      center: { x: 0.5, y: 0.50 },
-      intensity: 0.72,
+      warmTint: 0.85,
       bloomBoost: 0.14
     });
   } else {
-    if (state.act !== 'galaxy') {
-      state.act = 'galaxy';
+    if (state.act !== 'shop') {
+      state.act = 'shop';
+      state.realm = 'study';
+      state.studyFocus = null;
+      syncBloomSelection();
       syncHudUI();
     }
-    camPos.copy(_vGalPos);
-    camLook.copy(_vGalLook);
-    renderActScene('galaxy', _vGalPos, _vGalLook, fov, elapsed, dt, { useMainComposer: true });
+    camPos.copy(_vRoomPos);
+    camLook.copy(_vRoomLook);
+    renderActScene('shop', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
   }
 }
 
 function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
   clearTransitionVeil();
-  const fov = THREE.MathUtils.lerp(getActBaseFov('room', null), getActBaseFov('sunflower'), smoothstepJS(0.10, 0.72, p));
+  const fov = THREE.MathUtils.lerp(getActBaseFov('shop', state.realm, state.studyFocus), getActBaseFov('meadow'), smoothstepJS(0.10, 0.72, p));
 
-  // Outgoing Curiosity Room: light gentle step back
   const outT = smoothstepJS(0.0, 0.70, p);
   _vRoomPos.set(startPos.x, startPos.y + outT * 0.16, startPos.z + outT * 1.25);
   _vRoomLook.copy(startLook);
 
-  // Incoming Sunflower Meadow: step smoothly backward along path (walk 0.28 -> 0.14)
   const inT = easeOutCubic(clamp((p - 0.24) / 0.76, 0, 1));
   const meadowWalk = THREE.MathUtils.lerp(0.28, 0.14, inT);
   const meadowPose = getSunflowerCameraPose(meadowWalk, 0, 0);
@@ -1895,16 +1606,17 @@ function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
   if (p < 0.24) {
     camPos.copy(_vRoomPos);
     camLook.copy(_vRoomLook);
-    renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
+    renderActScene('shop', _vRoomPos, _vRoomLook, fov, elapsed, dt, { useMainComposer: true });
   } else if (p < 0.70) {
-    if (p >= 0.47 && state.act !== 'sunflower') {
-      state.act = 'sunflower';
+    if (p >= 0.47 && state.act !== 'meadow') {
+      state.act = 'meadow';
       state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
+      syncBloomSelection();
       syncHudUI();
     }
     const mix = smoothstepJS(0.24, 0.70, p);
-    transitionCompositor.renderInto('from', () => renderActScene('room', _vRoomPos, _vRoomLook, fov, elapsed, dt));
-    transitionCompositor.renderInto('to', () => renderActScene('sunflower', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { doorOpen }));
+    transitionCompositor.renderInto('from', () => renderActScene('shop', _vRoomPos, _vRoomLook, fov, elapsed, dt));
+    transitionCompositor.renderInto('to', () => renderActScene('meadow', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { doorOpen }));
     camPos.copy(meadowPose.pos);
     camLook.copy(meadowPose.look);
     camera.position.copy(camPos);
@@ -1915,86 +1627,20 @@ function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
       mix,
       time: elapsed,
       aspect: camera.aspect,
-      intensity: 0.85,
-      warmTint: 0.55,
-      bloomBoost: 0.30
+      intensity: 0.78,
+      warmTint: 0.46,
+      bloomBoost: 0.24
     });
   } else {
-    if (state.act !== 'sunflower') {
-      state.act = 'sunflower';
+    if (state.act !== 'meadow') {
+      state.act = 'meadow';
       state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
+      syncBloomSelection();
       syncHudUI();
     }
     camPos.copy(meadowPose.pos);
     camLook.copy(meadowPose.look);
-    renderActScene('sunflower', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { useMainComposer: true, doorOpen });
-  }
-}
-
-function renderCrossJumpFrame(p, sourceAct, targetAct, startPos, startLook, elapsed, dt) {
-  clearTransitionVeil();
-
-  // Outgoing act subtle forward drift
-  const outT = smoothstepJS(0.0, 0.72, p);
-  _vStartPos.lerpVectors(startPos, _vTmp.copy(startPos).lerp(startLook, 0.05), outT);
-  _vStartLook.copy(startLook);
-
-  // Target act Micro Dolly-In starting from 0.18 through 1.00 (100% symmetrical both ways!)
-  const dollyT = easeOutCubic(clamp((p - 0.18) / 0.82, 0, 1));
-  const srcFov = getActBaseFov(sourceAct, null);
-  const dstFov = getActBaseFov(targetAct, null);
-  const fov = THREE.MathUtils.lerp(srcFov, dstFov, smoothstepJS(0.18, 0.85, p));
-  let toPos = _vRoomPos;
-  let toLook = _vRoomLook;
-  if (targetAct === 'room') {
-    toPos.lerpVectors(_vHigh.copy(ROOM_OVERVIEW_POS).add(_vTmp.set(0, 0.22, 1.15)), ROOM_OVERVIEW_POS, dollyT);
-    toLook.copy(ROOM_OVERVIEW_TARGET);
-  } else if (targetAct === 'galaxy') {
-    const rest = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist + 2.6 * (1.0 - dollyT));
-    toPos.copy(rest.pos);
-    toLook.copy(rest.look);
-  } else {
-    const endPose = getSunflowerCameraPose(0, 0, 0);
-    toPos.lerpVectors(_vHigh.copy(endPose.pos).add(_vTmp.set(0, 0.65, 1.8)), endPose.pos, dollyT);
-    toLook.copy(endPose.look);
-  }
-
-  if (p < 0.18) {
-    camPos.copy(_vStartPos);
-    camLook.copy(_vStartLook);
-    renderActScene(sourceAct, _vStartPos, _vStartLook, fov, elapsed, dt, { useMainComposer: true });
-  } else if (p < 0.72) {
-    if (p >= 0.45 && state.act !== targetAct) {
-      state.act = targetAct;
-      state.focusedExhibit = null;
-      syncHudUI();
-    }
-    const mix = smoothstepJS(0.18, 0.72, p);
-    transitionCompositor.renderInto('from', () => renderActScene(sourceAct, _vStartPos, _vStartLook, fov, elapsed, dt));
-    transitionCompositor.renderInto('to', () => renderActScene(targetAct, toPos, toLook, fov, elapsed, dt, { doorOpen: 0 }));
-    camPos.copy(toPos);
-    camLook.copy(toLook);
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-    camera.updateMatrixWorld(true);
-    transitionCompositor.composite({
-      mode: 'gallery_vignette_dissolve',
-      mix,
-      time: elapsed,
-      aspect: camera.aspect,
-      intensity: 0.92,
-      warmTint: 0.0,
-      bloomBoost: 0.30
-    });
-  } else {
-    if (state.act !== targetAct) {
-      state.act = targetAct;
-      state.focusedExhibit = null;
-      syncHudUI();
-    }
-    camPos.copy(toPos);
-    camLook.copy(toLook);
-    renderActScene(targetAct, toPos, toLook, fov, elapsed, dt, { useMainComposer: true, doorOpen: 0 });
+    renderActScene('meadow', meadowPose.pos, meadowPose.look, fov, elapsed, dt, { useMainComposer: true, doorOpen });
   }
 }
 
@@ -2007,24 +1653,9 @@ function animate() {
   state.smoothPtrX += (state.pointerNdcX - state.smoothPtrX) * Math.min(1, dt * 4.5);
   state.smoothPtrY += (state.pointerNdcY - state.smoothPtrY) * Math.min(1, dt * 4.5);
 
-  if (state.previewDive >= 0) {
-    const gStart = getGalaxyRestingPose(state.galaxyYaw, state.galaxyPitch, state.galaxyDist);
-    applyDiveFrame(state.previewDive, gStart.pos, gStart.look, elapsed, dt);
-    updateSpatialMarkers();
-    return;
-  }
-
   if (state.previewDoorWipe >= 0) {
     const porchPreviewStart = getSunflowerCameraPose(0.0, 0, 0);
     renderWarmDoorFrame(state.previewDoorWipe, porchPreviewStart.pos, porchPreviewStart.look, elapsed, dt);
-    updateSpatialMarkers();
-    return;
-  }
-
-  if (state.previewRise >= 0) {
-    const meadowStart = getSunflowerCameraPose(0.0, 0, 0);
-    const gGoal = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist);
-    renderRiseFrame(state.previewRise, meadowStart.pos, meadowStart.look, gGoal.pos, gGoal.look, elapsed, dt);
     updateSpatialMarkers();
     return;
   }
@@ -2035,68 +1666,26 @@ function animate() {
     return;
   }
 
-  if (state.previewCrossJump >= 0) {
-    const targetAct = state.previewCrossTarget || 'room';
-    const srcAct = targetAct === 'room' ? 'galaxy' : 'room';
-    const gPose = getGalaxyRestingPose(state.galaxyYaw, state.galaxyPitch, state.galaxyDist);
-    const startPos = srcAct === 'galaxy' ? gPose.pos : ROOM_OVERVIEW_POS.clone();
-    const startLook = srcAct === 'galaxy' ? gPose.look : ROOM_OVERVIEW_TARGET.clone();
-    renderCrossJumpFrame(state.previewCrossJump, srcAct, targetAct, startPos, startLook, elapsed, dt);
-    updateSpatialMarkers();
-    return;
-  }
-
-  // --- A. ACTIVE WALL-CLOCK TRANSITIONS ---
   if (state.transition) {
     const tr = state.transition;
     if (tr.startMs === null) tr.startMs = performance.now();
     const p = clamp((performance.now() - tr.startMs) / (tr.dur * 1000), 0, 1);
 
-    if (tr.kind === 'dive') {
-      applyDiveFrame(p, tr.startPos, tr.startLook, elapsed, dt);
-      if (p >= 1) {
-        state.act = 'sunflower';
-        state.sunflowerWalk = state.targetSunflowerWalk = 0;
-        state.transitionTargetAct = null;
-        state.transition = null;
-        setCameraFov(getActBaseFov('sunflower'));
-        clearTransitionVeil();
-        applyActAtmosphere('sunflower');
-        syncHudUI();
-      }
-      updateSpatialMarkers();
-      return;
-    }
-
-    if (tr.kind === 'rise') {
-      const gGoal = getGalaxyRestingPose(state.targetGalaxyYaw, state.targetGalaxyPitch, state.targetGalaxyDist);
-      renderRiseFrame(p, tr.startPos, tr.startLook, gGoal.pos, gGoal.look, elapsed, dt);
-      if (p >= 1) {
-        state.act = 'galaxy';
-        state.transitionTargetAct = null;
-        state.transition = null;
-        setCameraFov(getActBaseFov('galaxy'));
-        clearTransitionVeil();
-        applyActAtmosphere('galaxy');
-        syncHudUI();
-      }
-      updateSpatialMarkers();
-      return;
-    }
-
     if (tr.kind === 'enterRoom') {
       renderWarmDoorFrame(p, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
-        state.act = 'room';
-        state.focusedExhibit = null;
-        state.roomOverviewPanX = state.targetRoomOverviewPanX = 0;
+        state.act = 'shop';
+        state.realm = 'study';
+        state.studyFocus = null;
         state.sunflowerYaw = state.targetSunflowerYaw = 0;
         state.sunflowerPitch = state.targetSunflowerPitch = 0;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(getActBaseFov('room', null));
+        setCameraFov(getActBaseFov('shop', 'study', null));
         clearTransitionVeil();
-        applyActAtmosphere('room');
+        applyActAtmosphere('shop', 'study');
+        syncBloomSelection();
+        configureShopControls('study', null, true);
         syncHudUI();
       }
       updateSpatialMarkers();
@@ -2106,35 +1695,18 @@ function animate() {
     if (tr.kind === 'exitRoom') {
       renderExitRoomFrame(p, tr.startPos, tr.startLook, elapsed, dt);
       if (p >= 1) {
-        state.act = 'sunflower';
+        state.act = 'meadow';
         state.sunflowerWalk = state.targetSunflowerWalk = 0.14;
         state.sunflowerYaw = state.targetSunflowerYaw = 0;
         state.sunflowerPitch = state.targetSunflowerPitch = 0;
         sunflowerAct.setDoorOpen(0, true);
+        shopControls.enabled = false;
         state.transitionTargetAct = null;
         state.transition = null;
-        setCameraFov(getActBaseFov('sunflower'));
+        setCameraFov(getActBaseFov('meadow'));
         clearTransitionVeil();
-        applyActAtmosphere('sunflower');
-        syncHudUI();
-      }
-      updateSpatialMarkers();
-      return;
-    }
-
-    if (tr.kind === 'crossJump') {
-      renderCrossJumpFrame(p, tr.sourceAct, tr.targetAct, tr.startPos, tr.startLook, elapsed, dt);
-      if (p >= 1) {
-        state.act = tr.targetAct;
-        if (tr.targetAct !== 'room') state.focusedExhibit = null;
-        if (tr.targetAct === 'room') state.roomOverviewPanX = state.targetRoomOverviewPanX = 0;
-        state.sunflowerYaw = state.targetSunflowerYaw = 0;
-        state.sunflowerPitch = state.targetSunflowerPitch = 0;
-        state.transitionTargetAct = null;
-        state.transition = null;
-        setCameraFov(getActBaseFov(tr.targetAct, state.focusedExhibit));
-        clearTransitionVeil();
-        applyActAtmosphere(tr.targetAct);
+        applyActAtmosphere('meadow');
+        syncBloomSelection();
         syncHudUI();
       }
       updateSpatialMarkers();
@@ -2142,153 +1714,123 @@ function animate() {
     }
   }
 
-  // --- B. NORMAL PER-ACT SMOOTH CAMERA ---
-  const targetFov = getActBaseFov(state.act, state.focusedExhibit);
+  // Normal smooth camera loop
+  const targetFov = getActBaseFov(state.act, state.realm, state.studyFocus);
   if (Math.abs(camera.fov - targetFov) > 0.02) {
     setCameraFov(camera.fov + (targetFov - camera.fov) * Math.min(1, dt * 6.5));
   } else {
     setCameraFov(targetFov);
   }
+
   const damp = Math.min(1, dt * 6.5);
-  if (state.act === 'galaxy') {
-    state.galaxyYaw += (state.targetGalaxyYaw - state.galaxyYaw) * damp;
-    state.galaxyPitch += (state.targetGalaxyPitch - state.galaxyPitch) * damp;
-    state.galaxyDist += (state.targetGalaxyDist - state.galaxyDist) * damp;
-    const cosP = Math.cos(state.galaxyPitch);
-    const goalPos = new THREE.Vector3(
-      Math.sin(state.galaxyYaw) * cosP * state.galaxyDist,
-      Math.sin(state.galaxyPitch) * state.galaxyDist,
-      Math.cos(state.galaxyYaw) * cosP * state.galaxyDist
-    );
-    camPos.lerp(goalPos, damp);
-    camLook.lerp(new THREE.Vector3(0.0, 0.0, 0.0), damp);
-  } else if (state.act === 'sunflower') {
+  if (state.act === 'meadow') {
     state.sunflowerWalk += (state.targetSunflowerWalk - state.sunflowerWalk) * damp;
     state.sunflowerYaw += (state.targetSunflowerYaw - state.sunflowerYaw) * damp;
     state.sunflowerPitch += (state.targetSunflowerPitch - state.sunflowerPitch) * damp;
     const pose = getSunflowerCameraPose(state.sunflowerWalk, state.smoothPtrX, state.smoothPtrY, state.sunflowerYaw, state.sunflowerPitch);
     camPos.lerp(pose.pos, damp);
     camLook.lerp(pose.look, damp);
-  } else if (state.act === 'room') {
-    if (state.focusedExhibit) {
-      const ex = getExhibitById(state.focusedExhibit);
-      if (ex) {
-        state.inspectYaw += (state.targetInspectYaw - state.inspectYaw) * damp;
-        state.inspectPitch += (state.targetInspectPitch - state.inspectPitch) * damp;
-        state.inspectDist += (state.targetInspectDist - state.inspectDist) * damp;
-        const pose = getInspectCameraPose(ex, state.inspectYaw, state.inspectPitch, state.inspectDist);
-        camPos.lerp(pose.pos, Math.min(1, dt * 7.2));
-        camLook.lerp(pose.look, Math.min(1, dt * 7.2));
-      }
-    } else {
-      state.roomOverviewPanX += (state.targetRoomOverviewPanX - state.roomOverviewPanX) * damp;
-      const ptrScale = isCompactMobile() ? 0.14 : 1.0;
-      const goalPos = ROOM_OVERVIEW_POS.clone().add(
-        new THREE.Vector3(state.roomOverviewPanX + state.smoothPtrX * 0.42 * ptrScale, state.smoothPtrY * 0.22 * ptrScale, 0)
-      );
-      const goalLook = ROOM_OVERVIEW_TARGET.clone().add(
-        new THREE.Vector3(state.roomOverviewPanX * 0.86 + state.smoothPtrX * 0.28 * ptrScale, state.smoothPtrY * 0.14 * ptrScale, 0)
-      );
-      camPos.lerp(goalPos, Math.min(1, dt * 5.8));
-      camLook.lerp(goalLook, Math.min(1, dt * 5.8));
-    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+  } else if (state.act === 'shop') {
+    const modalOpen = !document.getElementById('darkroom-modal')?.hidden ||
+      !document.getElementById('dossier-modal')?.hidden ||
+      !document.getElementById('ink-atlas')?.hidden;
+    shopControls.enabled = !modalOpen;
+    shopControls.update(dt);
+    camPos.copy(camera.position);
+    shopControls.getTarget(camLook);
   }
 
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-
-  // --- C. UPDATE ACTIVE WORLD SIMULATIONS & RENDER ---
   updateActiveWorldSimulations(elapsed, dt);
-  composer.render();
+  composer.render(dt);
   updateSpatialMarkers();
 }
 
 /* =========================================================================
-   10. BOOTSTRAP, RESIZE & QA DIAGNOSTIC HOOKS
+   10. BOOTSTRAP, RESIZE & QA HOOKS
    ========================================================================= */
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   camera.aspect = w / Math.max(1, h);
-  setCameraFov(getActBaseFov(state.act, state.focusedExhibit));
+  setCameraFov(getActBaseFov(state.act, state.realm, state.studyFocus));
   camera.updateProjectionMatrix();
-  if (!state.galaxyUserAdjusted) {
-    const defGal = getDefaultGalaxyOrbit();
-    state.galaxyYaw = state.targetGalaxyYaw = defGal.yaw;
-    state.galaxyPitch = state.targetGalaxyPitch = defGal.pitch;
-    state.galaxyDist = state.targetGalaxyDist = defGal.dist;
-    if (state.act === 'galaxy' && !state.transition) {
-      const rest = getGalaxyRestingPose(defGal.yaw, defGal.pitch, defGal.dist);
-      camPos.copy(rest.pos);
-      camLook.copy(rest.look);
-      camera.position.copy(camPos);
-      camera.lookAt(camLook);
-    }
+  if (state.act === 'shop' && !state.transition) {
+    configureShopControls(state.realm, state.studyFocus, true);
   }
-  const maxPan = isCompactMobile() ? 3.85 : 1.35;
-  state.targetRoomOverviewPanX = clamp(state.targetRoomOverviewPanX, -maxPan, maxPan);
-  state.roomOverviewPanX = clamp(state.roomOverviewPanX, -maxPan, maxPan);
   renderer.setSize(w, h);
   composer.setSize(w, h);
   transitionCompositor.setSize(w, h, dpr);
-  descentRig.setAspect(w / Math.max(1, h));
 });
 
 updateSolarTermHUD();
 modals.bindModalEvents();
 bindHudControls();
-applyActAtmosphere('galaxy');
+
+// Instant First-Paint Straight into Sunflower Meadow!
+{
+  const initPose = getSunflowerCameraPose(0, 0, 0, 0, 0);
+  camPos.copy(initPose.pos);
+  camLook.copy(initPose.look);
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+}
+applyActAtmosphere('meadow');
+syncBloomSelection();
 syncHudUI();
 
-// Instant First-Paint! Act I is 100% procedural WebGL -> hide loader immediately
 const loaderEl = document.getElementById('cinema-loader');
 if (loaderEl) {
-  loaderEl.classList.add('is-hidden');
-  setTimeout(() => { loaderEl.hidden = true; }, 450);
+  loaderEl.classList.add('is-ready', 'is-hidden');
+  setTimeout(() => { loaderEl.hidden = true; }, 220);
 }
 
-// Quietly stream Act II cottage & Act III room GLBs in the background right after Act I paints!
-setTimeout(() => { ensureSunflowerCottageLoaded().catch(() => {}); }, 160);
-setTimeout(() => { ensureRoomLoaded().catch(() => {}); }, 320);
+// Stream Cottage immediately & Room GLBs quietly in background right after first paint!
+setTimeout(() => { ensureSunflowerCottageLoaded().catch(() => {}); }, 20);
+setTimeout(() => { ensureRoomLoaded().catch(() => {}); }, 180);
 
-// Expose clean QA / Director verification hooks
+// Clean v4.0 QA / Verification Hooks
 window.__qzGetState = () => ({
   act: state.act,
+  realm: state.realm,
+  studyFocus: state.studyFocus,
   focusedExhibit: state.focusedExhibit,
-  roomLoaded: state.roomLoaded,
   cottageLoaded: state.cottageLoaded,
+  roomLoaded: state.roomLoaded,
   selectedPoemSlug: state.selectedPoemSlug,
   selectedCityName: state.selectedCityName,
   selectedSampleIdx: state.selectedSampleIdx,
   cameraPos: camPos.toArray().map((v) => Number(v.toFixed(2))),
   cameraLook: camLook.toArray().map((v) => Number(v.toFixed(2))),
   cameraFov: Number(camera.fov.toFixed(1)),
-  roomOverviewPanX: Number(state.roomOverviewPanX.toFixed(2))
+  bloomSelectionCount: selectiveBloom.selection.size
 });
-window.__qzSetOverviewPan = (x) => {
-  const maxPan = isCompactMobile() ? 3.85 : 1.35;
-  state.roomOverviewPanX = state.targetRoomOverviewPanX = clamp(Number(x) || 0, -maxPan, maxPan);
-};
 window.__qzGoAct = (act, instant = true) => goAct(act, instant);
-window.__qzFocusExhibit = async (id, instant = true) => {
-  if (state.act !== 'room') await goAct('room', true);
-  focusExhibit(id, instant);
+window.__qzSetRealm = async (realm, instant = true) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  setRealm(realm, instant);
 };
-window.__qzPreviewDive = async (p) => {
-  if (p < 0 || p === null || p === undefined) {
-    state.previewDive = -1;
-    await goAct(state.act, true);
-    return;
+window.__qzFocusStudy = async (id, instant = true) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  focusStudyItem(id, instant);
+};
+window.__qzSetMeadowOrbit = (yaw = 0, pitch = 0, walk = 0, instant = true) => {
+  state.targetSunflowerYaw = clamp(yaw, -0.78, 0.78);
+  state.targetSunflowerPitch = clamp(pitch, -0.22, 0.42);
+  state.targetSunflowerWalk = clamp(walk, 0, 1);
+  if (instant) {
+    state.sunflowerYaw = state.targetSunflowerYaw;
+    state.sunflowerPitch = state.targetSunflowerPitch;
+    state.sunflowerWalk = state.targetSunflowerWalk;
+    const pose = getSunflowerCameraPose(state.sunflowerWalk, 0, 0, state.sunflowerYaw, state.sunflowerPitch);
+    camPos.copy(pose.pos);
+    camLook.copy(pose.look);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
   }
-  await ensureSunflowerCottageLoaded();
-  state.previewDoorWipe = -1;
-  state.previewCrossJump = -1;
-  state.previewRise = -1;
-  state.previewExitRoom = -1;
-  state.previewDive = clamp(p, 0, 1);
-  state.act = state.previewDive < 0.72 ? 'galaxy' : 'sunflower';
-  syncHudUI();
 };
+window.__qzSetDoorOpen = (v) => sunflowerAct.setDoorOpen(v, true);
 window.__qzPreviewDoorWipe = async (p) => {
   if (p < 0 || p === null || p === undefined) {
     state.previewDoorWipe = -1;
@@ -2296,86 +1838,18 @@ window.__qzPreviewDoorWipe = async (p) => {
     return;
   }
   await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
-  state.previewDive = -1;
-  state.previewCrossJump = -1;
-  state.previewRise = -1;
   state.previewExitRoom = -1;
   state.previewDoorWipe = clamp(p, 0, 1);
-  state.act = state.previewDoorWipe < 0.67 ? 'sunflower' : 'room';
-  syncHudUI();
-};
-window.__qzPreviewRise = async (p) => {
-  if (p < 0 || p === null || p === undefined) {
-    state.previewRise = -1;
-    await goAct(state.act, true);
-    return;
-  }
-  await ensureSunflowerCottageLoaded();
-  state.previewDive = -1;
-  state.previewDoorWipe = -1;
-  state.previewCrossJump = -1;
-  state.previewExitRoom = -1;
-  state.previewRise = clamp(p, 0, 1);
-  state.act = state.previewRise < 0.54 ? 'sunflower' : 'galaxy';
-  syncHudUI();
-};
-window.__qzPreviewExitRoom = async (p) => {
-  if (p < 0 || p === null || p === undefined) {
-    state.previewExitRoom = -1;
-    await goAct(state.act, true);
-    return;
-  }
-  await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
-  state.previewDive = -1;
-  state.previewDoorWipe = -1;
-  state.previewCrossJump = -1;
-  state.previewRise = -1;
-  state.previewExitRoom = clamp(p, 0, 1);
-  state.act = state.previewExitRoom < 0.47 ? 'room' : 'sunflower';
-  syncHudUI();
-};
-window.__qzPreviewCrossJump = async (p, targetAct = 'room') => {
-  if (p < 0 || p === null || p === undefined) {
-    state.previewCrossJump = -1;
-    await goAct(state.act, true);
-    return;
-  }
-  if (targetAct === 'sunflower') await ensureSunflowerCottageLoaded();
-  if (targetAct === 'room') await ensureRoomLoaded();
-  state.previewDive = -1;
-  state.previewDoorWipe = -1;
-  state.previewRise = -1;
-  state.previewExitRoom = -1;
-  state.previewCrossTarget = targetAct || 'room';
-  state.previewCrossJump = clamp(p, 0, 1);
-  const srcAct = state.previewCrossTarget === 'room' ? 'galaxy' : 'room';
-  state.act = state.previewCrossJump < 0.45 ? srcAct : state.previewCrossTarget;
+  state.act = state.previewDoorWipe < 0.59 ? 'meadow' : 'shop';
+  syncBloomSelection();
   syncHudUI();
 };
 window.__qzEnsureRoom = () => ensureRoomLoaded();
 window.__qzEnsureCottage = () => ensureSunflowerCottageLoaded();
-window.__qzSetSunflowerWalk = (w) => {
-  state.sunflowerWalk = state.targetSunflowerWalk = clamp(w, 0, 1);
-  const pose = getSunflowerCameraPose(state.sunflowerWalk, 0, 0);
-  camPos.copy(pose.pos);
-  camLook.copy(pose.look);
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-};
-window.__qzSetDoorOpen = (v) => sunflowerAct.setDoorOpen(v, true);
 window.__qzTriggerSeal = () => {
   togglePoemSeal(state.selectedPoemSlug);
   roomAct.triggerSealStamp();
   updateBookMoyanTexture();
-  modals.renderExhibitDeck(true);
-};
-window.__qzSetAtlasRegion = (region) => {
-  state.selectedAtlasRegion = region || 'all';
-  if (state.selectedAtlasRegion !== 'all') {
-    const first = PLACES_22.find((p) => p.group === state.selectedAtlasRegion);
-    if (first) state.selectedCityName = first.name;
-  }
-  highlightSelectedCityBeacon();
   modals.renderExhibitDeck(true);
 };
 window.__qzSpawnLantern = () => spawnWishWithSplash();

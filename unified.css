@@ -123,7 +123,7 @@ button {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 58%, rgba(4, 8, 16, 0.56) 100%);
+  background: radial-gradient(ellipse 88% 84% at 50% 48%, rgba(4, 8, 16, 0) 0%, rgba(4, 8, 16, 0) 46%, rgba(4, 8, 16, 0.06) 66%, rgba(4, 8, 16, 0.20) 84%, rgba(4, 8, 16, 0.40) 100%);
   transition: opacity 0.35s ease, box-shadow 0.35s ease;
 }
 
@@ -1802,7 +1802,8 @@ body[data-mode="station"] .hud-btn-light:hover {
   transition: opacity 0.55s ease, visibility 0.55s ease;
 }
 
-.cinema-loader.is-ready {
+.cinema-loader.is-ready,
+.cinema-loader.is-hidden {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -2383,20 +2384,7 @@ body[data-act="sunflower"] #hud-topbar {
   border-color: rgba(95, 226, 204, 0.22);
 }
 
-/* Show Station Deck cleanly ONLY when inspecting an exhibit inside Act III */
-body[data-act="room"][data-inspect="none"] #station-deck,
-body[data-act="galaxy"] #station-deck,
-body[data-act="sunflower"] #station-deck {
-  display: none !important;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck {
-  display: flex !important;
-  bottom: 84px;
-  max-height: calc(100vh - 180px);
-}
-
-/* Keep brand titles & archive button visible in 3-act mode */
+/* Keep brand titles & archive button visible in v4.0 2-act mode */
 body[data-act] .brand-titles,
 body[data-act] #hud-archive-link {
   display: flex !important;
@@ -2763,61 +2751,6 @@ body[data-act] .brand-titles {
   color: #dffef7;
 }
 
-/* =========================================================================
-   Phase 4: Museum-Label Slim Station Deck + Collapsible Drawers +
-   Mobile Portrait (<= 680px) 2-Row Compact Dock & Single-Line Collapsed Bar
-   ========================================================================= */
-body[data-act="room"]:not([data-inspect="none"]) #station-deck {
-  width: min(312px, 26vw);
-  right: 16px;
-  bottom: 80px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(20, 15, 16, 0.90) 0%, rgba(11, 10, 14, 0.88) 100%);
-  border: 1px solid rgba(232, 184, 109, 0.36);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 185, 0.14);
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .station-deck-head {
-  padding: 10px 13px 9px;
-  align-items: center;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-head-btns,
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .icon-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-eyebrow {
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  margin-bottom: 2px;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-title {
-  font-size: 14.5px;
-  line-height: 1.25;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .station-deck-body {
-  padding: 10px 13px 12px;
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck .deck-lead {
-  margin: 0 0 9px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgba(243, 230, 207, 0.80);
-}
-
-body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .station-deck-head {
-  padding: 9px 13px;
-  border-bottom: none;
-  cursor: pointer;
-}
-
 /* Collapsible Drawer inside Museum-Label Deck (04 Atlas 22 Cities & 05 River Wishes) */
 .deck-drawer {
   margin-top: 8px;
@@ -2877,8 +2810,265 @@ body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .sta
   overflow-y: auto;
 }
 
-/* Compact Mobile Portrait (390x844 and narrow viewports <= 680px) */
+body[data-act="meadow"] #hud-topbar {
+  background: rgba(10, 12, 22, 0.38) !important;
+}
+
+/* v4.0 Shop Station Deck Visibility: visible when inspecting study item OR in atlas/singularity/river */
+body[data-act="meadow"] #station-deck,
+body[data-act="shop"][data-realm="study"][data-inspect="none"] #station-deck {
+  display: none !important;
+}
+
+body[data-act="shop"][data-inspect]:not([data-inspect="none"]) #station-deck,
+body[data-act="shop"]:not([data-realm="study"]) #station-deck {
+  display: flex !important;
+  width: min(312px, 26vw);
+  right: 16px;
+  bottom: 94px;
+  max-height: calc(100dvh - 190px);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 15, 16, 0.90) 0%, rgba(11, 10, 14, 0.88) 100%);
+  border: 1px solid rgba(232, 184, 109, 0.36);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 185, 0.14);
+}
+
+#station-deck .station-deck-head {
+  padding: 10px 13px 9px;
+  align-items: center;
+}
+
+#station-deck .station-deck-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+#station-deck .deck-head-btns,
+#station-deck .icon-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#station-deck .deck-eyebrow {
+  font-size: 9.5px;
+  letter-spacing: 0.10em;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+#station-deck .deck-title {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+#station-deck .station-deck-body {
+  padding: 10px 13px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+#station-deck .deck-lead {
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(243, 230, 207, 0.80);
+}
+
+#station-deck.is-collapsed .station-deck-head {
+  padding: 9px 13px;
+  border-bottom: none;
+  cursor: pointer;
+}
+
+/* Subtle Whisper Hotspots for Study Props (replaces 5 giant black numbered plaques!) */
+.spatial-pin.is-study-whisper {
+  padding: 4px 10px 4px 7px;
+  background: rgba(16, 12, 12, 0.54);
+  border: 1px solid rgba(232, 184, 109, 0.36);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  font-size: 11px;
+}
+
+.spatial-pin.is-study-whisper .pin-label {
+  font-weight: 500;
+  color: rgba(255, 240, 212, 0.86);
+}
+
+.spatial-pin.is-study-whisper:hover {
+  background: rgba(232, 184, 109, 0.24);
+  border-color: rgba(255, 224, 152, 0.88);
+}
+
+/* =========================================================================
+   Brass Compass 4-Realm Dock (文房 / 山河 / 奇点 / 夜河)
+   ========================================================================= */
+.compass-dock {
+  gap: 6px;
+}
+
+.realm-story-cue {
+  border: 1px solid rgba(232, 184, 109, 0.28);
+  background: rgba(14, 11, 14, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 238, 204, 0.88);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  padding: 4px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.16s ease;
+}
+
+.realm-story-cue:hover {
+  border-color: rgba(232, 184, 109, 0.65);
+  background: rgba(34, 24, 18, 0.86);
+  transform: translateY(-1px);
+}
+
+.study-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(12, 11, 16, 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(232, 184, 109, 0.22);
+}
+
+.study-subbar[hidden] {
+  display: none !important;
+}
+
+.study-chip {
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(243, 230, 207, 0.72);
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.study-chip:hover {
+  color: #fff6e6;
+  background: rgba(232, 184, 109, 0.12);
+}
+
+.study-chip.is-active {
+  color: #fff6e4;
+  background: rgba(232, 184, 109, 0.20);
+  border-color: rgba(232, 184, 109, 0.48);
+}
+
+.compass-dock-row {
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.compass-dial-emblem {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(232, 184, 109, 0.68);
+  background: radial-gradient(circle at 38% 35%, rgba(64, 46, 26, 0.92), rgba(14, 11, 14, 0.96));
+  box-shadow: inset 0 0 8px rgba(232, 184, 109, 0.25), 0 0 12px rgba(232, 184, 109, 0.18);
+  display: grid;
+  place-items: center;
+}
+
+.compass-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px dashed rgba(232, 184, 109, 0.42);
+}
+
+.compass-needle {
+  position: absolute;
+  width: 3px;
+  height: 20px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #ffd988 0%, #ffd988 48%, rgba(255, 255, 255, 0.25) 52%, #7d6240 100%);
+  transform: rotate(var(--dial-deg, 0deg));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+
+.compass-pivot {
+  position: relative;
+  z-index: 2;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe9b8;
+  box-shadow: 0 0 6px rgba(255, 224, 148, 0.9);
+}
+
+.realm-pill {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(243, 230, 207, 0.78);
+  font-size: 12.5px;
+  padding: 7px 13px;
+  min-height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.realm-pill:hover {
+  color: #fff8ea;
+  background: rgba(232, 184, 109, 0.14);
+}
+
+.realm-pill:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.realm-pill.is-active {
+  color: #fff8ea;
+  background: rgba(232, 184, 109, 0.24);
+  border-color: rgba(232, 184, 109, 0.65);
+  box-shadow: 0 0 14px rgba(232, 184, 109, 0.24);
+}
+
 @media (max-width: 680px) {
+  /* UI-05 Fix: safe side gutters for Dossier / Colophon modal on 390px mobile */
+  .dossier-modal {
+    padding: 14px;
+  }
+
+  .dossier-dialog {
+    width: 100%;
+    max-width: calc(100vw - 28px);
+    box-sizing: border-box;
+    border-radius: 14px;
+  }
+
+  .dossier-head {
+    padding: 13px 14px;
+  }
+
+  .dossier-body {
+    padding: 14px;
+  }
+
   .spatial-pin {
     padding: 4px 9px 4px 7px;
     font-size: 11px;
@@ -2908,16 +3098,36 @@ body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .sta
     font-size: 12.5px;
   }
 
-  /* 2-Row Compact Exhibit Dock: Row 1 = 5 Miniature Exhibits, Row 2 = Arrows + Overview + Exit */
-  .exhibit-dock {
+  .realm-story-cue {
+    display: none;
+  }
+
+  /* 2-Row Compact Compass Dock: Row 1 = Emblem + 4 Realms; Row 2 = Study Sub-chips or Exit */
+  .exhibit-dock.compass-dock {
     left: 8px;
     right: 8px;
     transform: none;
     max-width: none;
     bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 5px;
   }
 
-  .exhibit-dock-row {
+  .study-subbar {
+    width: 100%;
+    padding: 4px 6px;
+    gap: 3px;
+    border-radius: 12px;
+  }
+
+  .study-chip {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 4px;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .compass-dock-row {
     width: 100%;
     flex-wrap: wrap;
     justify-content: center;
@@ -2927,18 +3137,28 @@ body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .sta
     overflow-x: visible;
   }
 
-  .exhibit-pill {
+  .compass-dial-emblem {
     order: 1;
-    flex: 1 0 calc(20% - 4px);
+    width: 28px;
+    height: 28px;
+  }
+
+  .compass-needle {
+    height: 16px;
+  }
+
+  .realm-pill {
+    order: 1;
+    flex: 1 1 0;
     min-width: 0;
     justify-content: center;
-    padding: 5px 2px;
+    padding: 5px 4px;
     min-height: 32px;
-    font-size: 11px;
+    font-size: 11.5px;
     gap: 2px;
   }
 
-  .exhibit-pill .ex-idx {
+  .realm-pill .ex-idx {
     display: none;
   }
 
@@ -2946,55 +3166,43 @@ body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .sta
     display: none;
   }
 
-  .exhibit-arrow,
-  .exhibit-util {
-    min-height: 32px;
+  #btn-back-meadow {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 30px;
+    padding: 4px 10px;
     font-size: 11.5px;
   }
 
-  #btn-exhibit-prev {
-    order: 2;
-  }
-
-  .exhibit-util {
-    order: 3;
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: 5px 10px;
-  }
-
-  #btn-exhibit-next {
-    order: 4;
-  }
-
-  .exhibit-arrow {
-    width: 34px;
-    font-size: 16px;
-  }
-
-  /* Mobile Station Deck sits cleanly above the 2-row Exhibit Dock, collapsed by default */
-  body[data-act="room"]:not([data-inspect="none"]) #station-deck {
+  /* Mobile Station Deck sits cleanly above the Compass Dock, collapsed by default */
+  body[data-act="shop"][data-inspect]:not([data-inspect="none"]) #station-deck,
+  body[data-act="shop"]:not([data-realm="study"]) #station-deck {
     left: 8px;
     right: 8px;
     width: auto;
-    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     max-height: 44dvh;
     border-radius: 14px;
   }
 
-  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed {
-    max-height: 54px;
+  body[data-act="shop"][data-realm="study"][data-inspect]:not([data-inspect="none"]) #station-deck {
+    bottom: calc(134px + env(safe-area-inset-bottom, 0px));
   }
 
-  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .deck-eyebrow {
+  #station-deck.is-collapsed {
+    max-height: 52px;
+  }
+
+  #station-deck.is-collapsed .deck-eyebrow {
     display: none;
   }
 
-  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .station-deck-head {
+  #station-deck.is-collapsed .station-deck-head {
     padding: 7px 12px;
   }
 
-  body[data-act="room"]:not([data-inspect="none"]) #station-deck.is-collapsed .deck-title {
+  #station-deck.is-collapsed .deck-title {
     font-size: 13.5px;
   }
 

@@ -91,8 +91,10 @@ export function buildMiniRiverWaterMaterial(clipPlanes) {
         }
 
         vec3 N = normalize(vec3(-grad.x * 0.24, 1.0, -grad.y * 0.24));
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
+        vec3 viewDelta = cameraPosition - vWorldPos;
+        float viewLen = length(viewDelta);
+        vec3 V = viewLen > 1e-4 ? (viewDelta / viewLen) : vec3(0.0, 1.0, 0.0);
+        float fresnel = pow(max(1e-5, 1.0 - clamp(dot(N, V), 0.0, 1.0)), 3.2);
 
         // 2. Deep Nocturnal Cyan-Jade Glaze Base (深青琉璃水色)
         vec3 deepInk = vec3(0.014, 0.042, 0.078);
@@ -119,7 +121,7 @@ export function buildMiniRiverWaterMaterial(clipPlanes) {
         float winBroken = smoothstep(0.10, 0.65, abs(N.z) * 1.7 + 0.22);
         vec3 warmAmber = vec3(1.00, 0.68, 0.30);
         vec3 deepGold = vec3(0.96, 0.56, 0.22);
-        col += warmAmber * windowBand * pow(winFreq, 1.4) * winBroken * 0.38;
+        col += warmAmber * windowBand * pow(max(1e-5, winFreq), 1.4) * winBroken * 0.38;
 
         // 5. Dynamic Lantern Reflections (6 Wupeng Boats + 1 Eave Lantern)
         float totalRefl = 0.0;
@@ -147,6 +149,7 @@ export function buildMiniRiverWaterMaterial(clipPlanes) {
 
         // Pale-gold expanding wish-lantern splash ripple highlight
         col += vec3(1.0, 0.84, 0.50) * rippleGlow;
+        col = clamp(col, vec3(0.0), vec3(6.0));
 
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>

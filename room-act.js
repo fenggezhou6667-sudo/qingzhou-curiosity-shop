@@ -6,8 +6,59 @@ import { createMiniWishLanternMesh } from './river-water.js';
  * Each exhibit supports smooth damped fly-in, drag-to-orbit inspection, scroll zoom,
  * dedicated 3-point macro lighting (ZERO grey fog!), and bespoke physical awakening animations.
  */
-export const ROOM_OVERVIEW_POS = new THREE.Vector3(0.0, 4.05, 9.25);
-export const ROOM_OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.42, -0.55);
+export const ROOM_OVERVIEW_POS = new THREE.Vector3(0.0, 3.85, 8.95);
+export const ROOM_OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.38, -0.55);
+
+export const ROOM_REALMS = {
+  study: {
+    id: 'study',
+    name: '文房',
+    dialDeg: 0,
+    nextRealm: 'atlas',
+    cueText: '案头读罢 · 拨动罗盘启「山河」 →',
+    eyebrow: 'REALM I · STUDY DESK',
+    title: '微光文房 · 案头三器',
+    pos: new THREE.Vector3(0.0, 3.85, 8.95),
+    target: new THREE.Vector3(0.0, 1.38, -0.55),
+    fov: 50
+  },
+  atlas: {
+    id: 'atlas',
+    name: '山河',
+    dialDeg: 90,
+    nextRealm: 'singularity',
+    cueText: '行迹万里 · 拨动罗盘观「奇点」 →',
+    eyebrow: 'REALM II · CHINA ATLAS',
+    title: '宋元青绿 · 山河行迹',
+    pos: new THREE.Vector3(0.32, 2.68, 2.95),
+    target: new THREE.Vector3(0.0, 1.12, 0.65),
+    fov: 44
+  },
+  singularity: {
+    id: 'singularity',
+    name: '奇点',
+    dialDeg: 180,
+    nextRealm: 'river',
+    cueText: '仰望奇点 · 拨动罗盘临「夜河」 →',
+    eyebrow: 'REALM III · SINGULARITY',
+    title: '掌中黑洞 · 浑天奇点',
+    pos: new THREE.Vector3(0.0, 2.25, 3.15),
+    target: new THREE.Vector3(0.0, 1.85, 0.65),
+    fov: 44
+  },
+  river: {
+    id: 'river',
+    name: '夜河',
+    dialDeg: 270,
+    nextRealm: 'study',
+    cueText: '放灯寄远 · 拨动罗盘返「文房」 →',
+    eyebrow: 'REALM IV · NIGHT CANAL',
+    title: '江南夜河 · 归舟放灯',
+    pos: new THREE.Vector3(3.93, 2.75, 3.13),
+    target: new THREE.Vector3(4.72, 1.30, 1.36),
+    fov: 44
+  }
+};
 
 export const ROOM_EXHIBITS = [
   {
@@ -305,6 +356,68 @@ export function buildRoomAct(dpr = 1) {
   miniRiverMount.rotation.y = -0.42;
   group.add(miniRiverMount);
 
+  // 5B. Phase 1 Placeholder Singularity Mount (Brass Armillary + Luminous Event-Horizon Preview Orb)
+  // Ready for Phase 3 real-time GLSL Schwarzschild gravitational lensing drop-in!
+  const singularityMount = new THREE.Group();
+  singularityMount.name = 'Mini_Singularity_Mount';
+  singularityMount.position.set(0.0, 1.85, 0.65);
+  singularityMount.visible = false;
+  group.add(singularityMount);
+
+  const singGlowMeshes = [];
+  const singBrassMat = new THREE.MeshStandardMaterial({
+    color: 0xd9a85c,
+    metalness: 0.85,
+    roughness: 0.28
+  });
+  const singCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 36, 28),
+    new THREE.MeshBasicMaterial({ color: 0x020204 })
+  );
+  const singPhotonRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.325, 0.012, 16, 72),
+    new THREE.MeshBasicMaterial({ color: 0xffd282 })
+  );
+  const singAccretionDisk = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.88, 72, 2),
+    new THREE.MeshBasicMaterial({
+      color: 0xffb35c,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  singAccretionDisk.rotation.x = Math.PI * 0.44;
+  singAccretionDisk.rotation.y = 0.22;
+
+  const armRingOuter = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.018, 12, 72), singBrassMat);
+  const armRingMid = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.014, 12, 64), singBrassMat);
+  armRingMid.rotation.x = Math.PI * 0.36;
+  const armRingInner = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.012, 12, 56), singBrassMat);
+  armRingInner.rotation.y = Math.PI * 0.42;
+
+  singGlowMeshes.push(singPhotonRing, singAccretionDisk);
+  singularityMount.add(singCore, singPhotonRing, singAccretionDisk, armRingOuter, armRingMid, armRingInner);
+
+  const singularitySpot = new THREE.PointLight(0xffb462, 0.0, 9.0, 1.5);
+  singularitySpot.position.set(0.0, 2.45, 0.95);
+  group.add(singularitySpot);
+
+  let singPulse = 0.0;
+  function triggerSingularityPulse() {
+    singPulse = 1.0;
+  }
+
+  const extraBloomTargets = [];
+  function registerBloomTarget(obj) {
+    if (obj && !extraBloomTargets.includes(obj)) extraBloomTargets.push(obj);
+  }
+  function getBloomTargets() {
+    return [...singGlowMeshes, ...extraBloomTargets];
+  }
+
   // Subtle floating mini-clouds above the miniature China Atlas pedestal
   const miniCloudMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -392,32 +505,48 @@ export function buildRoomAct(dpr = 1) {
     sealAnimT = 0;
   }
 
-  function update({ elapsed, dt, focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, prefersReducedMotion }) {
+  function update({ elapsed, dt, realm = 'study', focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, prefersReducedMotion }) {
     winSkyMat.uniforms.uTime.value = elapsed;
     dustMat.uniforms.uTime.value = elapsed;
     miniCloudMat.uniforms.uTime.value = elapsed;
 
-    // 1. Dynamic Gallery Spotlights: highlight focused or hovered miniature world while keeping others warmly intimate!
+    const isSingularity = realm === 'singularity';
+    singularityMount.visible = isSingularity;
+    if (singPulse > 0) singPulse = Math.max(0, singPulse - dt * 0.9);
+    if (isSingularity && !prefersReducedMotion) {
+      const spinMult = 1.0 + singPulse * 3.2;
+      armRingOuter.rotation.y = elapsed * 0.22 * spinMult;
+      armRingMid.rotation.z = elapsed * 0.34 * spinMult;
+      armRingInner.rotation.x = elapsed * 0.48 * spinMult;
+      singAccretionDisk.rotation.z = -elapsed * (1.2 + singPulse * 4.0);
+      singPhotonRing.scale.setScalar(1.0 + singPulse * 0.08 + Math.sin(elapsed * 2.4) * 0.015);
+    }
+    const targetSingLight = isSingularity ? (5.4 + singPulse * 3.5) : 0.0;
+    singularitySpot.intensity += (targetSingLight - singularitySpot.intensity) * Math.min(1, dt * 5.0);
+
+    // 1. Dynamic Gallery Spotlights: highlight focused exhibit or dim smoothly during 'singularity'!
     for (const ex of ROOM_EXHIBITS) {
       const pt = exhibitLights[ex.id];
       if (!pt) continue;
       let targetInt = 3.8;
-      if (focusedExhibitId) {
-        targetInt = focusedExhibitId === ex.id ? 6.8 : 1.75; // Deep dramatic dark-room contrast for bokeh!
+      if (isSingularity) {
+        targetInt = 0.42;
+      } else if (focusedExhibitId) {
+        targetInt = focusedExhibitId === ex.id ? 6.4 : 1.75;
       } else if (hoveredExhibitId === ex.id) {
-        targetInt = 6.2;
+        targetInt = 6.0;
       }
       pt.intensity += (targetInt - pt.intensity) * Math.min(1, dt * 6.5);
     }
 
-    const focusEx = getExhibitById(focusedExhibitId);
+    const focusEx = isSingularity ? null : getExhibitById(focusedExhibitId);
     if (focusEx) {
       focusKey.position.lerp(focusEx.spotPos, Math.min(1, dt * 8));
       focusKey.color.lerp(new THREE.Color(focusEx.spotColor), Math.min(1, dt * 8));
-      focusKey.intensity += (4.8 - focusKey.intensity) * Math.min(1, dt * 6);
+      focusKey.intensity += (3.6 - focusKey.intensity) * Math.min(1, dt * 6);
 
       focusRim.position.set(focusEx.target.x - 1.1, focusEx.target.y + 1.35, focusEx.target.z - 1.25);
-      focusRim.intensity += (2.8 - focusRim.intensity) * Math.min(1, dt * 6);
+      focusRim.intensity += (2.4 - focusRim.intensity) * Math.min(1, dt * 6);
     } else {
       focusKey.intensity += (0 - focusKey.intensity) * Math.min(1, dt * 6);
       focusRim.intensity += (0 - focusRim.intensity) * Math.min(1, dt * 6);
@@ -495,9 +624,13 @@ export function buildRoomAct(dpr = 1) {
     overviewHits,
     miniAtlasMount,
     miniRiverMount,
+    singularityMount,
     spawnWishLantern,
     getSpawnedLanterns: () => spawnedLanterns,
     triggerSealStamp,
+    triggerSingularityPulse,
+    registerBloomTarget,
+    getBloomTargets,
     update
   };
 }

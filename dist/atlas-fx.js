@@ -141,8 +141,8 @@ export function buildAtlasRiverShader(baseHex, glowHex, speed, timeUniforms) {
         float bank = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265);
         float w1 = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * uSpeed);
         float w2 = 0.5 + 0.5 * sin(vUv.x * 11.0 - uTime * uSpeed * 0.65 + 1.3);
-        float glint = pow(w1, 3.0) * 0.65 + pow(w2, 2.5) * 0.35;
-        vec3 col = mix(uBase, uGlow, 0.30 + 0.70 * glint);
+        float glint = pow(max(1e-5, w1), 3.0) * 0.65 + pow(max(1e-5, w2), 2.5) * 0.35;
+        vec3 col = clamp(mix(uBase, uGlow, 0.30 + 0.70 * glint), vec3(0.0), vec3(6.0));
         float alpha = bank * (0.78 + 0.22 * glint);
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(col, alpha);
