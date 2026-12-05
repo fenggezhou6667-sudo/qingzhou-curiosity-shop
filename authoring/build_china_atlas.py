@@ -1,6 +1,11 @@
-"""Build the Song-Dynasty Mineral-Jade China Relief Atlas & Brass Armillary (Zone 04).
+"""Build the Song-Dynasty Mineral-Jade China Relief Atlas & Brass Armillary (v4.0 Phase 4).
+Replaces synthetic mountain Gaussians with real AWS Mapzen Terrarium DEM topography
+via authoring/fetch_china_dem.py, upscales relief grid to 200x156 smooth UVs, and bakes:
+  - assets/china-atlas-albedo.webp (2048x1536 continuous Qiangli-Jiangshan mineral pigment map)
+  - assets/china-atlas-normal.webp (2048x1536 central-difference DEM tangent normal map)
+
 Run with: blender --background --factory-startup --python authoring/build_china_atlas.py
-Exports: authoring/china-atlas.blend, assets/china-atlas.glb, dist/assets/china-atlas.glb
+Exports: authoring/china-atlas.blend, assets/china-atlas.glb, assets/china-atlas-*.webp (+ dist/)
 """
 from pathlib import Path
 from math import sin, cos, pi, sqrt, exp
@@ -9,11 +14,18 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 import os
 import re
+import sys
 import bpy
+import numpy as np
 from mathutils import Vector, noise
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from fetch_china_dem import fetch_or_load_china_dem, sample_dem_lonlat
+
 TAU = 2 * pi
 rng = Random(404)
 
@@ -21,10 +33,7 @@ if not bpy.app.background:
     raise RuntimeError("Run build_china_atlas.py in background Blender")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-
-def w(tx, ty, tz):
-    """Three.js Y-up (tx, ty, tz) -> Blender Z-up (tx, -tz, ty)."""
-    return Vector((tx, -tz, ty))
+DEM_GRID = fetch_or_load_china_dem()
 
 
 def linear(hexcolor, shade=1.0):
@@ -74,8 +83,7 @@ def make_named_mat(name, hexcolor, metallic=0.0, roughness=0.4, glow_hex=None, g
     return mat
 
 
-# Materials
-mat_mineral = make_pigment_mat("AtlasMineralJade", metallic=0.06, roughness=0.58)
+mat_mineral = make_pigment_mat("AtlasMineralJade", metallic=0.05, roughness=0.54)
 mat_sea = make_pigment_mat("AtlasSeaBasin", metallic=0.14, roughness=0.38)
 mat_brass = make_pigment_mat("ChinaGoldRim", metallic=0.86, roughness=0.28)
 mat_bronze = make_pigment_mat("AtlasDarkBronze", metallic=0.62, roughness=0.46)
@@ -84,9 +92,12 @@ mat_river_trib = make_named_mat("AtlasRiverTribMat", "48bfa8", metallic=0.1, rou
 mat_beacon_gold = make_pigment_mat("AtlasBeaconGoldGlow", metallic=0.22, roughness=0.24, glow_color=(1.0, 0.82, 0.44), glow=1.35)
 mat_beacon_jade = make_pigment_mat("AtlasBeaconJadeGlow", metallic=0.18, roughness=0.26, glow_color=(0.48, 0.94, 0.84), glow=1.15)
 
-# =============================================================================
-# PARSE EXACT NATURAL EARTH SILHOUETTES FROM china-map.js
-# =============================================================================
+
+def w(tx, ty, tz):
+    """Three.js Y-up (tx, ty, tz) -> Blender Z-up (tx, -tz, ty)."""
+    return Vector((tx, -tz, ty))
+
+
 cmap_src = (REPO / "china-map.js").read_text(encoding="utf-8")
 
 
@@ -125,16 +136,9 @@ def sample_cubic_svg(d_str, steps_per_seg=4):
             i += 1
         else:
             i += 1
-    # Remove near-duplicate closing vertex
     if len(pts) > 2 and (pts[0][0] - pts[-1][0])**2 + (pts[0][1] - pts[-1][1])**2 < 1e-3:
         pts.pop()
     return pts
-
-
-def project_lonlat(lon, lat):
-    sx = 32.0 + (lon - 73.2) * 14.0
-    sy = 28.0 + (54.0 - lat) * 16.2
-    return svg_to_xz(sx, sy)
 
 
 ATLAS_CY = 1.38
@@ -147,9 +151,40 @@ def svg_to_xz(sx, sy):
     return (tx, tz)
 
 
+def project_lonlat(lon, lat):
+    sx = 32.0 + (lon - 73.2) * 14.0
+    sy = 28.0 + (54.0 - lat) * 16.2
+    return svg_to_xz(sx, sy)
+
+
+def xz_to_lonlat(tx, tz):
+    """Inverse projection from miniature relief (tx, tz) to real geographic (lon, lat)."""
+    sx = tx / 0.0302 + 468.0
+    sy = (tz - ATLAS_CZ) / 0.0318 + 328.0
+    lon = 73.2 + (sx - 32.0) / 14.0
+    lat = 54.0 - (sy - 28.0) / 16.2
+    return lon, lat
+
+
 OUTLINE_XZ = [svg_to_xz(x, y) for x, y in sample_cubic_svg(extract_svg_path("OUTLINE"), 5)]
 HAINAN_XZ = [svg_to_xz(x, y) for x, y in sample_cubic_svg(extract_svg_path("HAINAN"), 3)]
 TAIWAN_XZ = [svg_to_xz(x, y) for x, y in sample_cubic_svg(extract_svg_path("TAIWAN"), 3)]
+
+ALL_RING_PTS = OUTLINE_XZ + HAINAN_XZ + TAIWAN_XZ
+UV_XMIN = min(p[0] for p in ALL_RING_PTS) - 0.35
+UV_XMAX = max(p[0] for p in ALL_RING_PTS) + 0.35
+UV_ZMIN = min(p[1] for p in ALL_RING_PTS) - 0.35
+UV_ZMAX = max(p[1] for p in ALL_RING_PTS) + 0.35
+UV_W = max(1e-5, UV_XMAX - UV_XMIN)
+UV_H = max(1e-5, UV_ZMAX - UV_ZMIN)
+
+
+def xz_to_uv(tx, tz):
+    """Shared planar UV where North (UV_ZMIN) sits at v=1 (top of WebP for Three flipY=true)."""
+    u = max(0.0, min(1.0, (tx - UV_XMIN) / UV_W))
+    v = max(0.0, min(1.0, 1.0 - (tz - UV_ZMIN) / UV_H))
+    return (u, v)
+
 
 PLACES = [
     ("玉林", 110.15, 22.63, True), ("北海", 109.12, 21.48, False), ("南宁", 108.32, 22.82, False),
@@ -173,36 +208,6 @@ RIVERS = [
     ("River_Spline_6", False, [[110.4, 22.9], [110.15, 22.63], [109.6, 22.0], [109.12, 21.55]]),
 ]
 
-# Sculpted Chinese mountain ranges in (lon, lat, peak_height, width_deg)
-MOUNTAIN_CHAINS = [
-    # Himalayas & Tibetan southern rim
-    ([(81.0, 30.5), (86.0, 28.5), (91.5, 28.3), (96.5, 29.5)], 2.15, 2.3),
-    # Kunlun & Qilian
-    ([(79.0, 36.2), (86.0, 36.5), (94.0, 36.8), (100.5, 37.8)], 1.65, 2.0),
-    # Tianshan
-    ([(76.5, 41.2), (82.5, 42.8), (88.5, 43.2), (93.5, 42.5)], 1.38, 1.7),
-    # Hengduan & Cangshan
-    ([(98.6, 31.4), (99.4, 28.6), (100.1, 26.8), (100.4, 25.2), (101.2, 23.8)], 1.48, 1.55),
-    # Qinling & Huashan
-    ([(103.8, 33.7), (106.2, 33.8), (108.5, 33.9), (110.1, 34.4), (111.8, 34.1)], 1.08, 1.35),
-    # Taihang & Yanshan
-    ([(112.7, 35.3), (113.6, 37.2), (114.6, 39.2), (116.2, 40.4), (118.4, 40.7)], 0.96, 1.35),
-    # Wuling / Zhangjiajie / Dabie
-    ([(107.6, 27.4), (109.2, 28.4), (110.5, 29.2), (111.6, 30.1)], 0.88, 1.25),
-    # Nanling & Wuyi
-    ([(109.8, 25.1), (111.6, 25.0), (113.4, 25.2), (115.6, 25.8), (117.8, 27.6)], 0.82, 1.35),
-    # Changbai & Greater Khingan
-    ([(120.5, 45.0), (121.8, 48.0), (123.5, 51.0)], 0.78, 1.6),
-    ([(126.5, 41.8), (128.2, 42.5), (129.8, 44.2)], 0.82, 1.3),
-    # Altai (far northwest frontier)
-    ([(85.5, 48.8), (88.5, 47.6), (91.0, 46.2)], 1.15, 1.4),
-    # Dabie & Tianmu (lower Yangtze divides)
-    ([(114.6, 31.8), (116.5, 31.2), (119.2, 30.3)], 0.72, 1.15),
-    # Xuefeng & Wuyi (southern green ridges)
-    ([(109.8, 27.2), (111.0, 27.6), (117.5, 27.2), (118.8, 28.4)], 0.85, 1.25),
-]
-
-CHAINS_XZ = [([project_lonlat(lon, lat) for lon, lat in pts], h, rad * 0.44) for pts, h, rad in MOUNTAIN_CHAINS]
 RIVERS_XZ = [(name, is_main, [project_lonlat(lon, lat) for lon, lat in pts]) for name, is_main, pts in RIVERS]
 
 
@@ -251,60 +256,146 @@ def dist_to_border(x, z, poly):
     return best
 
 
-def terrain_height(tx, tz, is_island=False):
-    """Sculpted Song-Dynasty ridged relief elevation above ATLAS_CY."""
+def dem_elevation_meters(tx, tz):
+    lon, lat = xz_to_lonlat(tx, tz)
+    return float(sample_dem_lonlat(DEM_GRID, lon, lat))
+
+
+def relief_height_from_elev(elev_m, is_island=False):
+    e = np.maximum(0.0, elev_m)
     if is_island:
-        # Gentle central spine for Taiwan / Hainan
-        n1 = 1.0 - abs(noise.noise(Vector((tx * 0.75, tz * 0.75, 1.3))))
-        return 0.14 + 0.34 * (n1 ** 1.8)
-
-    # 1. Three-tier macro elevation (Tibetan plateau in west-southwest)
-    tibet_d = sqrt(((tx + 5.6) / 4.2) ** 2 + ((tz + 39.2) / 3.0) ** 2)
-    h = 0.08 + 0.56 * exp(-tibet_d * tibet_d * 1.1)
-
-    # 2. Ridged mountain ranges (crisp carved peaks, zero cartoon cones!)
-    n_ridge1 = 1.0 - abs(noise.noise(Vector((tx * 0.52, tz * 0.52, 0.7))))
-    n_ridge2 = 1.0 - abs(noise.noise(Vector((tx * 1.25, tz * 1.25, 2.9))))
-    ridge_detail = (n_ridge1 ** 1.7) * 0.68 + (n_ridge2 ** 1.9) * 0.32
-
-    for poly, peak_h, width in CHAINS_XZ:
-        d = dist_polyline(tx, tz, poly)
-        if d < width * 2.4:
-            env = exp(-(d * d) / (width * width))
-            h += peak_h * env * (0.42 + 0.85 * ridge_detail)
-
-    # Fine mineral micro-undulation across plains & hills
-    h += 0.09 * (0.5 + 0.5 * noise.noise(Vector((tx * 0.38, tz * 0.38, 4.1))))
-
-    # 3. Gentle river valley carving so rivers nestle naturally inside valleys
-    for _, is_main, rpoly in RIVERS_XZ:
-        if not is_main:
-            continue
-        dr = dist_polyline(tx, tz, rpoly)
-        if dr < 0.75:
-            carve = exp(-(dr * dr) / 0.14)
-            h *= (1.0 - 0.58 * carve)
-
-    return max(0.05, h)
+        return 0.10 + 0.42 * np.power(np.minimum(1.0, e / 2600.0), 0.78)
+    # Three-tier China relief staircase curve: emphasizes eastern foothills + Tibetan ridges cleanly
+    base = 0.08 + 2.38 * np.power(np.minimum(1.25, e / 5800.0), 0.86)
+    return base
 
 
-def mineral_color(h, tx, tz):
-    """Song-Dynasty 《千里江山图》 celadon -> malachite -> ochre -> azurite -> frost summit."""
-    n = 0.5 + 0.5 * noise.noise(Vector((tx * 0.45, tz * 0.45, 7.2)))
-    if h < 0.30:
-        c = lerp_hex("3b8779", "59ac94", h / 0.30)
-    elif h < 0.78:
-        t = (h - 0.30) / 0.48
-        c = lerp_hex("4c9e86", "276f78", t)
-        if n > 0.58:
-            c = lerp_hex(c, "948a62", min(1.0, (n - 0.58) * 1.15))
-    elif h < 1.38:
-        t = (h - 0.78) / 0.60
-        c = lerp_hex("225c75", "1d3f68", t)
-    else:
-        t = min(1.0, (h - 1.38) / 0.75)
-        c = lerp_hex("487c96", "e2efeb", t)
-    return c
+def terrain_height(tx, tz, is_island=False):
+    """Real AWS Terrarium DEM terrain height above ATLAS_CY."""
+    elev_m = dem_elevation_meters(tx, tz)
+    h = float(relief_height_from_elev(elev_m, is_island))
+    if not is_island:
+        for _, is_main, rpoly in RIVERS_XZ:
+            if not is_main:
+                continue
+            dr = dist_polyline(tx, tz, rpoly)
+            if dr < 0.55:
+                carve = exp(-(dr * dr) / 0.09)
+                h *= (1.0 - 0.28 * carve)
+    return max(0.06, h)
+
+
+def bake_2k_china_textures():
+    """Vectorized bake of 2048x1536 continuous Song-Dynasty albedo + tangent normal maps from real DEM."""
+    W, H = 2048, 1536
+    us = np.linspace(0.0, 1.0, W, dtype=np.float32)
+    # Row 0 (bottom of Blender Image) -> v=0 (South), Row H-1 (top) -> v=1 (North)
+    vs = np.linspace(0.0, 1.0, H, dtype=np.float32)
+    ug, vg = np.meshgrid(us, vs)
+
+    tx = UV_XMIN + ug * UV_W
+    tz = UV_ZMIN + (1.0 - vg) * UV_H
+
+    lon, lat = xz_to_lonlat(tx, tz)
+    elev_m = sample_dem_lonlat(DEM_GRID, lon, lat)
+    pos_m = np.maximum(0.0, elev_m)
+
+    # Central-difference slope in relief height space
+    h_map = relief_height_from_elev(pos_m, False)
+    pixel_dx = UV_W / W
+    pixel_dz = UV_H / H
+    # Note: +col = +tx (+u), +row = +v = -tz (Northward)
+    dh_du, dh_dv = np.gradient(h_map, pixel_dx, pixel_dz)  # axis 0 is v (row), axis 1 is u (col)
+    # Wait: np.gradient returns [d/daxis0 (dv), d/daxis1 (du)]!
+    dh_dv, dh_du = np.gradient(h_map, pixel_dz, pixel_dx)
+    slope = np.sqrt(dh_du * dh_du + dh_dv * dh_dv)
+
+    # Multi-frequency smooth mineral watercolor wash grain (deterministic harmonic wash)
+    wash = (
+        0.50
+        + 0.25 * np.sin(tx * 1.45 + tz * 0.92) * np.cos(tx * 0.88 - tz * 1.65)
+        + 0.15 * np.sin(tx * 3.80 - tz * 3.10)
+        + 0.10 * np.cos(tx * 7.20 + tz * 6.40)
+    )
+
+    # Continuous Song-Dynasty 《千里江山图》 palette driven by real meters + slope
+    # Bands: coastal celadon -> malachite green -> mineral ochre/blue -> Tibetan azurite -> Himalayan snow
+    t_plain = np.clip(pos_m / 450.0, 0.0, 1.0)
+    t_hill = np.clip((pos_m - 350.0) / 1350.0, 0.0, 1.0)
+    t_mtn = np.clip((pos_m - 1500.0) / 2600.0, 0.0, 1.0)
+    t_snow = np.clip((pos_m - 4250.0 - slope * 180.0) / 1450.0, 0.0, 1.0)
+
+    def rgb(hex_s):
+        return np.array([int(hex_s[0:2], 16) / 255.0, int(hex_s[2:4], 16) / 255.0, int(hex_s[4:6], 16) / 255.0], dtype=np.float32)
+
+    c_coast = rgb("499684")
+    c_plain = rgb("64b498")
+    c_hill = rgb("2f7d76")
+    c_ochre = rgb("998a5f")
+    c_azurite = rgb("1e5070")
+    c_indigo = rgb("17345a")
+    c_frost = rgb("78a6b6")
+    c_snow = rgb("ecf4f1")
+
+    def mix_c(a, b, w_arr):
+        w3 = w_arr[:, :, None]
+        return a * (1.0 - w3) + b * w3
+
+    col = mix_c(c_coast, c_plain, t_plain)
+    col = mix_c(col, c_hill, t_hill)
+    ochre_w = np.clip((wash - 0.52) * 1.6, 0.0, 1.0) * np.clip(1.0 - slope * 0.65, 0.2, 1.0) * (t_hill * (1.0 - t_mtn * 0.85))
+    col = mix_c(col, c_ochre, ochre_w * 0.68)
+
+    ridge_az = np.clip(t_mtn * 0.78 + np.clip(slope * 0.55, 0.0, 0.45) * np.clip(pos_m / 1200.0, 0.0, 1.0), 0.0, 1.0)
+    col = mix_c(col, c_azurite, ridge_az)
+    col = mix_c(col, c_indigo, np.clip((t_mtn - 0.35) / 0.65, 0.0, 1.0) * 0.72)
+
+    frost_w = np.clip((pos_m - 3700.0) / 1000.0, 0.0, 1.0)
+    col = mix_c(col, c_frost, frost_w * 0.55)
+    col = mix_c(col, c_snow, np.power(t_snow, 0.85))
+
+    # Gentle valley ambient occlusion / slope crevice shading
+    cavity = 1.0 - np.clip(slope * 0.22, 0.0, 0.26)
+    col = np.clip(col * cavity[:, :, None], 0.0, 1.0)
+
+    # Convert sRGB palette to linear so Three.js SRGBColorSpace decodes cleanly after WEBP encode
+    albedo_rgba = np.ones((H, W, 4), dtype=np.float32)
+    albedo_rgba[:, :, :3] = col
+
+    # Tangent Normal Map (encoded directly as linear data values [0..1])
+    norm_strength = 1.65
+    nx = -dh_du * norm_strength
+    ny = -dh_dv * norm_strength
+    nz = np.ones_like(nx)
+    nlen = np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
+    normal_rgba = np.ones((H, W, 4), dtype=np.float32)
+    normal_rgba[:, :, 0] = np.clip((nx / nlen) * 0.5 + 0.5, 0.0, 1.0)
+    normal_rgba[:, :, 1] = np.clip((ny / nlen) * 0.5 + 0.5, 0.0, 1.0)
+    normal_rgba[:, :, 2] = np.clip((nz / nlen) * 0.5 + 0.5, 0.0, 1.0)
+
+    scene = bpy.context.scene
+    scene.render.image_settings.file_format = "WEBP"
+    scene.render.image_settings.color_mode = "RGB"
+
+    with TemporaryDirectory(dir=ROOT) as tmp:
+        for arr, fname, is_data, qual in (
+            (albedo_rgba, "china-atlas-albedo.webp", False, 90),
+            (normal_rgba, "china-atlas-normal.webp", True, 92),
+        ):
+            img = bpy.data.images.new(fname, width=W, height=H, alpha=False, float_buffer=False)
+            if is_data:
+                img.colorspace_settings.name = "Non-Color"
+            img.pixels.foreach_set(arr.ravel())
+            scene.render.image_settings.quality = qual
+            tmp_out = Path(tmp) / fname
+            img.save_render(filepath=str(tmp_out), scene=scene)
+            for folder in (REPO / "assets", REPO / "dist/assets"):
+                pending = Path(tmp) / (folder.parent.name + "-" + fname)
+                copyfile(tmp_out, pending)
+                os.replace(pending, folder / fname)
+            bpy.data.images.remove(img)
+
+    print(f"BAKED 2K DEM maps ({W}x{H}): elev max={pos_m.max():.1f}m, slope max={slope.max():.2f}")
 
 
 parts = []
@@ -334,7 +425,7 @@ class Part:
         for idx, f in enumerate(faces):
             self.faces.append(tuple(start + i for i in f))
             col = colors[idx] if isinstance(colors, list) else colors
-            self.pigment.append(linear(col, 1.0 + rng.uniform(-0.025, 0.025)))
+            self.pigment.append(linear(col, 1.0 + rng.uniform(-0.02, 0.02)))
             if face_uvs is not None:
                 self.has_uv = True
                 self.uvs.append(face_uvs[idx])
@@ -370,7 +461,6 @@ class Part:
                     lx = r * cos(a)
                     lz = r * sin(a)
                     ly = y
-                    # Apply optional tilt around X and Z
                     if tilt_x:
                         ly2 = ly * cos(tilt_x) - lz * sin(tilt_x)
                         lz = ly * sin(tilt_x) + lz * cos(tilt_x)
@@ -380,7 +470,6 @@ class Part:
                         ly = lx * sin(tilt_z) + ly * cos(tilt_z)
                         lx = lx2
                     pts.append(w(cx + lx, cy + ly, cz + lz))
-        # Rings: 0=bot_in, 1=bot_out, 2=top_in, 3=top_out
         faces = []
         for i in range(sides):
             k = (i + 1) % sides
@@ -388,26 +477,11 @@ class Part:
             bo0, bo1 = sides + i, sides + k
             ti0, ti1 = 2 * sides + i, 2 * sides + k
             to0, to1 = 3 * sides + i, 3 * sides + k
-            faces.append((ti0, to0, to1, ti1))  # top
-            faces.append((bo0, bi0, bi1, bo1))  # bottom
-            faces.append((bo0, bo1, to1, to0))  # outer
-            faces.append((bi1, bi0, ti0, ti1))  # inner
+            faces.append((ti0, to0, to1, ti1))
+            faces.append((bo0, bi0, bi1, bo1))
+            faces.append((bo0, bo1, to1, to0))
+            faces.append((bi1, bi0, ti0, ti1))
         self.mesh(pts, faces, color, smooth=False)
-
-    def box_t(self, tc, half_t, color="cfa25f"):
-        cx, cy, cz = tc
-        hx, hy, hz = half_t
-        pts = [
-            w(cx - hx, cy - hy, cz + hz), w(cx + hx, cy - hy, cz + hz),
-            w(cx + hx, cy - hy, cz - hz), w(cx - hx, cy - hy, cz - hz),
-            w(cx - hx, cy + hy, cz + hz), w(cx + hx, cy + hy, cz + hz),
-            w(cx + hx, cy + hy, cz - hz), w(cx - hx, cy + hy, cz - hz),
-        ]
-        faces = [
-            (3, 2, 1, 0), (4, 5, 6, 7),
-            (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
-        ]
-        self.mesh(pts, faces, color)
 
     def finish(self):
         mesh = bpy.data.meshes.new(self.name)
@@ -448,7 +522,7 @@ def make_empty(name, tc, parent=None):
 
 
 # =============================================================================
-# 1. SCULPTED RELIEF LANDMASSES (Mainland + Hainan + Taiwan + Gilded Rim)
+# 1. REAL DEM SMOOTH UV RELIEF LANDMASSES + GILDED COASTLINE RIM
 # =============================================================================
 def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
     relief = Part(name, None, mat_mineral)
@@ -461,23 +535,23 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
     dx = (xmax - xmin) / grid_nx
     dz = (zmax - zmin) / grid_nz
 
-    # Sample interior terrain grid
     grid_idx = {}
     pts = []
-    heights = []
+    pt_uvs = []
     for iz in range(grid_nz + 1):
         z = zmin + iz * dz
         for ix in range(grid_nx + 1):
             x = xmin + ix * dx
             if point_in_poly(x, z, poly_xz):
                 db = dist_to_border(x, z, poly_xz)
-                edge_taper = min(1.0, db / (0.55 if not is_island else 0.18))
+                edge_taper = min(1.0, db / (0.45 if not is_island else 0.16))
                 h = terrain_height(x, z, is_island) * (0.28 + 0.72 * edge_taper)
                 grid_idx[(ix, iz)] = len(pts)
                 pts.append(w(x, ATLAS_CY + h, z))
-                heights.append((h, x, z))
+                pt_uvs.append(xz_to_uv(x, z))
 
     faces = []
+    fuvs = []
     cols = []
     for iz in range(grid_nz):
         for ix in range(grid_nx):
@@ -487,33 +561,23 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
             k01 = grid_idx.get((ix, iz + 1))
             present = [k for k in (k00, k10, k11, k01) if k is not None]
             if len(present) == 4:
-                # Two triangles oriented upward (Three.js +Y = Blender +Z)
-                # Note: increasing iz -> increasing tz -> decreasing blender y!
-                # So (k00, k01, k11) and (k00, k11, k10) have +Z normal in Blender!
                 for tri in ((k00, k01, k11), (k00, k11, k10)):
                     faces.append(tri)
-                    mh = sum(heights[v][0] for v in tri) / 3.0
-                    mx = sum(heights[v][1] for v in tri) / 3.0
-                    mz = sum(heights[v][2] for v in tri) / 3.0
-                    cols.append(mineral_color(mh, mx, mz))
+                    fuvs.append([pt_uvs[tri[0]], pt_uvs[tri[1]], pt_uvs[tri[2]]])
+                    cols.append("ffffff")
             elif len(present) == 3:
-                # Order CCW in (x, -z)
                 a, b, c = present
                 pa, pb, pc = pts[a], pts[b], pts[c]
                 cross_z = (pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x)
                 tri = (a, b, c) if cross_z > 0 else (a, c, b)
                 faces.append(tri)
-                mh = sum(heights[v][0] for v in tri) / 3.0
-                mx = sum(heights[v][1] for v in tri) / 3.0
-                mz = sum(heights[v][2] for v in tri) / 3.0
-                cols.append(mineral_color(mh, mx, mz))
+                fuvs.append([pt_uvs[tri[0]], pt_uvs[tri[1]], pt_uvs[tri[2]]])
+                cols.append("ffffff")
 
-    relief.mesh(pts, faces, cols, smooth=True)
+    relief.mesh(pts, faces, cols, face_uvs=fuvs, smooth=True)
 
-    # Solid 2-tier sculpted jade cliff skirt + flat solid base cap using Blender earcut/curve fill
-    # Build crisp beveled jade cliff wall around exact coastline polygon
+    # Solid 2-tier sculpted jade cliff skirt + flat solid base cap with shared coastal UVs
     n = len(poly_xz)
-    # Ensure consistent winding (CCW in Blender XY where y = -tz)
     area2 = 0.0
     for i in range(n):
         x0, z0 = poly_xz[i]
@@ -521,14 +585,12 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
         area2 += x0 * (-z1) - x1 * (-z0)
     ring_xz = list(poly_xz) if area2 > 0 else list(reversed(poly_xz))
 
-    # Create solid base plate under the sculpted terrain grid so zero gaps exist at coastline edges
-    # Using Blender's own 2D curve fill -> triangulated mesh -> cleanly merged into relief!
     base_top_y = ATLAS_CY + 0.06
     base_mid_y = ATLAS_CY - 0.28
     base_bot_y = ATLAS_CY - 0.62
 
-    # Skirt walls (2 chamfered jade-slate tiers)
     skirt_pts = []
+    skirt_uvs = []
     for y_lvl, scale_out in ((base_top_y, 0.0), (base_mid_y, 0.06), (base_bot_y, 0.14)):
         for i in range(n):
             px, pz = ring_xz[i]
@@ -536,23 +598,24 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
             pr_p = ring_xz[(i - 1) % n]
             tx_v = nx_p[0] - pr_p[0]
             tz_v = nx_p[1] - pr_p[1]
-            # Outward normal in (x, z) for CCW in (x, -z)
-            # In (x, -z), tangent is (tx_v, -tz_v), outward right-hand normal is (-tz_v, -tx_v) -> in (x, z): (-tz_v, tx_v)
             ln = sqrt(tx_v * tx_v + tz_v * tz_v) + 1e-8
             ox, oz = (-tz_v / ln) * scale_out, (tx_v / ln) * scale_out
             skirt_pts.append(w(px + ox, y_lvl, pz + oz))
+            skirt_uvs.append(xz_to_uv(px, pz))
     skirt_faces = []
+    skirt_fuvs = []
     skirt_cols = []
-    for tier, col in ((0, "2b6662"), (1, "1c464a")):
+    for tier, col in ((0, "7ca49c"), (1, "587d7a")):
         lo = tier * n
         hi = (tier + 1) * n
         for i in range(n):
             k = (i + 1) % n
-            skirt_faces.append((hi + i, hi + k, lo + k, lo + i))
+            f = (hi + i, hi + k, lo + k, lo + i)
+            skirt_faces.append(f)
+            skirt_fuvs.append([skirt_uvs[idx] for idx in f])
             skirt_cols.append(col)
-    relief.mesh(skirt_pts, skirt_faces, skirt_cols, smooth=False)
+    relief.mesh(skirt_pts, skirt_faces, skirt_cols, face_uvs=skirt_fuvs, smooth=False)
 
-    # Solid top cap flush at base_top_y (fills the 0.5-cell margin between grid & exact border)
     curve_data = bpy.data.curves.new(f"{name}_cap_curve", type="CURVE")
     curve_data.dimensions = "2D"
     curve_data.fill_mode = "BOTH"
@@ -566,14 +629,16 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
     deps = bpy.context.evaluated_depsgraph_get()
     eval_mesh = c_obj.evaluated_get(deps).to_mesh()
     cap_pts = [Vector((v.co.x, v.co.y, base_top_y)) for v in eval_mesh.vertices]
+    cap_uvs = [xz_to_uv(v.co.x, -v.co.y) for v in eval_mesh.vertices]
     cap_faces = [tuple(p.vertices) for p in eval_mesh.polygons]
-    cap_cols = ["33786e" for _ in cap_faces]
-    relief.mesh(cap_pts, cap_faces, cap_cols, smooth=False)
+    cap_fuvs = [[cap_uvs[idx] for idx in f] for f in cap_faces]
+    cap_cols = ["c8dcd6" for _ in cap_faces]
+    relief.mesh(cap_pts, cap_faces, cap_cols, face_uvs=cap_fuvs, smooth=False)
     c_obj.evaluated_get(deps).to_mesh_clear()
     bpy.data.objects.remove(c_obj, do_unlink=True)
     bpy.data.curves.remove(curve_data)
 
-    # Raised beveled brushed-gold coastline rim (鎏金岸线)
+    # Raised beveled brushed-gold coastline rim
     rw = 0.065 if not is_island else 0.045
     rh = 0.085
     rim_pts = []
@@ -585,7 +650,6 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
         tz_v = nx_p[1] - pr_p[1]
         ln = sqrt(tx_v * tx_v + tz_v * tz_v) + 1e-8
         ox, oz = (-tz_v / ln) * rw, (tx_v / ln) * rw
-        # 4 cross-section points around coastline
         rim_pts.extend([
             w(px - ox * 0.4, base_top_y, pz - oz * 0.4),
             w(px + ox, base_top_y - 0.02, pz + oz),
@@ -596,9 +660,9 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
     for i in range(n):
         k = (i + 1) % n
         a, b = i * 4, k * 4
-        rim_faces.append((a + 1, b + 1, b + 2, a + 2))  # outer bevel
-        rim_faces.append((a + 2, b + 2, b + 3, a + 3))  # top gold crest
-        rim_faces.append((a + 3, b + 3, b + 0, a + 0))  # inner face
+        rim_faces.append((a + 1, b + 1, b + 2, a + 2))
+        rim_faces.append((a + 2, b + 2, b + 3, a + 3))
+        rim_faces.append((a + 3, b + 3, b + 0, a + 0))
     rim.mesh(rim_pts, rim_faces, "dfba72", smooth=False)
 
 
@@ -611,7 +675,6 @@ def build_plinth_and_armillary():
     bronze = Part("Atlas_Pedestal_Bronze", root, mat_bronze, origin=w(0.0, 0.0, ATLAS_CZ))
     brass = Part("Atlas_Compass_Brass", root, mat_brass, origin=w(0.0, 0.0, ATLAS_CZ))
 
-    # Concentric bathymetry sea disk (R = 16.0) at y = ATLAS_CY - 0.52 with normalized planar UVs
     y_sea = ATLAS_CY - 0.52
     rings, segs = 12, 72
     pts = [w(0.0, y_sea, ATLAS_CZ)]
@@ -623,9 +686,7 @@ def build_plinth_and_armillary():
             rx, rz = r * cos(a), r * sin(a)
             pts.append(w(rx, y_sea, ATLAS_CZ + rz))
             uv_list.append((0.5 + rx / 32.0, 0.5 + rz / 32.0))
-    faces = []
-    cols = []
-    face_uvs = []
+    faces, cols, face_uvs = [], [], []
     for i in range(segs):
         k = (i + 1) % segs
         faces.append((0, 1 + k, 1 + i))
@@ -643,11 +704,8 @@ def build_plinth_and_armillary():
             face_uvs.append([uv_list[lo + i], uv_list[lo + k], uv_list[hi + k], uv_list[hi + i]])
     sea.mesh(pts, faces, cols, face_uvs=face_uvs, smooth=False)
 
-    # Dark bronze stepped outer rim & lower architectural plinth skirt
     bronze.ring_t((0.0, y_sea, ATLAS_CZ), 15.85, 16.95, -0.95, 0.28, 72, "1d2b34")
     bronze.ring_t((0.0, y_sea, ATLAS_CZ), 14.50, 16.20, -1.65, -0.92, 32, "142028")
-
-    # Graduated antique brass astrolabe meridian rings + 72 ticks + 4 cardinal pointers
     brass.ring_t((0.0, y_sea, ATLAS_CZ), 15.92, 16.22, 0.24, 0.36, 96, "d6ad66")
     brass.ring_t((0.0, y_sea, ATLAS_CZ), 16.65, 16.90, 0.22, 0.34, 96, "c0944f")
     for i in range(72):
@@ -661,7 +719,6 @@ def build_plinth_and_armillary():
         rl = 0.5 * (r1 - r0)
         ca, sa = cos(a), sin(a)
         cx, cz = rm * ca, ATLAS_CZ + rm * sa
-        # Oriented tick quad
         p_pts = [
             w(cx - ca * rl - sa * tw, y_sea + 0.34, cz - sa * rl + ca * tw),
             w(cx + ca * rl - sa * tw, y_sea + 0.34, cz + sa * rl + ca * tw),
@@ -670,11 +727,9 @@ def build_plinth_and_armillary():
         ]
         brass.mesh(p_pts, [(0, 1, 2, 3)], "ecc87e" if is_card else "c89c56")
         if is_card:
-            # Cardinal lotus brass finial perched on the outer compass ring
             brass.lathe_t((16.80 * ca, y_sea + 0.32, ATLAS_CZ + 16.80 * sa),
                           [(0, 0.22), (0.14, 0.26), (0.34, 0.14), (0.52, 0.04)], 12, "e6be72")
 
-    # Separate slow-revolving outer celestial armillary ring (animated in unified.js!)
     orb = Part("Atlas_Orbital_Ring", None, mat_brass, origin=w(0.0, y_sea + 0.35, ATLAS_CZ))
     orb.ring_t((0.0, y_sea + 0.35, ATLAS_CZ), 17.65, 17.92, -0.07, 0.07, 96, "d9b26a", tilt_x=0.14, tilt_z=-0.06)
     for i in range(12):
@@ -686,11 +741,10 @@ def build_plinth_and_armillary():
 
 
 # =============================================================================
-# 3. LUMINOUS FLOWING RIVER RIBBONS (U = 0 -> 1 from source to estuary)
+# 3. LUMINOUS FLOWING RIVER RIBBONS & 22 CITY BEACONS (Seated on Real DEM!)
 # =============================================================================
 def build_rivers():
     for rname, is_main, pts_xz in RIVERS_XZ:
-        # Subdivide polyline smoothly with Catmull-Rom interpolation
         dense = []
         n = len(pts_xz)
         for i in range(n - 1):
@@ -716,14 +770,12 @@ def build_rivers():
             tx_v, tz_v = nxt[0] - prev[0], nxt[1] - prev[1]
             ln = sqrt(tx_v * tx_v + tz_v * tz_v) + 1e-8
             nx, nz = -tz_v / ln, tx_v / ln
-            # River widens naturally toward its estuary!
             hw = (0.095 + 0.085 * u) if is_main else (0.048 + 0.032 * u)
             h_val = terrain_height(px, pz, False)
-            y_r = ATLAS_CY + h_val + 0.075
+            y_r = ATLAS_CY + h_val + 0.065
             r_pts.append(w(px - nx * hw, y_r, pz - nz * hw))
             r_pts.append(w(px + nx * hw, y_r, pz + nz * hw))
-        r_faces = []
-        r_uvs = []
+        r_faces, r_uvs = [], []
         for i in range(m - 1):
             u0 = i / max(1, m - 1)
             u1 = (i + 1) / max(1, m - 1)
@@ -733,9 +785,6 @@ def build_rivers():
         river.mesh(r_pts, r_faces, "7cf5e2" if is_main else "56cbb8", face_uvs=r_uvs, smooth=True)
 
 
-# =============================================================================
-# 4. 22 SCULPTED BRONZE & LANTERN CITY BEACONS (City_Beacon_0..21)
-# =============================================================================
 def build_city_beacons():
     for idx, (cname, lon, lat, is_major) in enumerate(PLACES):
         tx, tz = project_lonlat(lon, lat)
@@ -747,16 +796,16 @@ def build_city_beacons():
         base = Part(f"City_Beacon_Base_{idx}", root, mat_brass, origin=w(tx, by, tz))
         glow = Part(f"City_Beacon_Core_{idx}", root, mat_beacon_gold if is_major else mat_beacon_jade, origin=w(tx, by, tz))
 
-        # Harmonized jewelry-scale bronze & crystal drop-pins (refined proportions, zero giant halo!)
         h_stem = 0.28 if is_major else 0.22
         r_base = 0.16 if is_major else 0.13
         base.lathe_t((tx, by, tz), [(0, r_base), (0.045, r_base * 0.85), (0.10, 0.08), (h_stem, 0.052)], 12, "dfb569" if is_major else "c8a160", smooth=True)
         glow.lathe_t((tx, by + h_stem, tz), [(0, 0.052), (0.11, 0.105 if is_major else 0.088), (0.28, 0.018)], 8, "ffd68a" if is_major else "8ae8d2", smooth=False)
 
 
-build_landmass("China_Mainland_Relief_0", "China_Mainland_Relief_0_Rim", OUTLINE_XZ, 192, 136, is_island=False)
-build_landmass("China_Hainan_Relief_0", "China_Hainan_Relief_0_Rim", HAINAN_XZ, 20, 16, is_island=True)
-build_landmass("China_Taiwan_Relief_0", "China_Taiwan_Relief_0_Rim", TAIWAN_XZ, 18, 26, is_island=True)
+bake_2k_china_textures()
+build_landmass("China_Mainland_Relief_0", "China_Mainland_Relief_0_Rim", OUTLINE_XZ, 210, 160, is_island=False)
+build_landmass("China_Hainan_Relief_0", "China_Hainan_Relief_0_Rim", HAINAN_XZ, 36, 28, is_island=True)
+build_landmass("China_Taiwan_Relief_0", "China_Taiwan_Relief_0_Rim", TAIWAN_XZ, 40, 52, is_island=True)
 build_plinth_and_armillary()
 build_rivers()
 build_city_beacons()
@@ -783,4 +832,4 @@ with TemporaryDirectory(dir=ROOT) as tmp:
         pending = Path(tmp) / (folder.parent.name + "-atlas.glb")
         copyfile(out_glb, pending)
         os.replace(pending, folder / "china-atlas.glb")
-print("EXPORTED china-atlas.glb OK")
+print("EXPORTED v4.0 Phase 4 real-DEM china-atlas.glb + 2K mineral maps OK")

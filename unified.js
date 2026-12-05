@@ -26,7 +26,7 @@ import {
   buildAtlasRiverShader,
   buildAtlasGoldenFilaments
 } from './atlas-fx.js';
-import { buildMiniRiverWaterMaterial } from './river-water.js';
+import { buildMiniRiverWaterMaterial, createCanalPlanarReflector } from './river-water.js';
 import {
   paintXuanPaperBase,
   makeWalnutTexture,
@@ -228,6 +228,8 @@ const customShaderUniforms = [];
 
 let atlasFilaments = null;
 let miniWaterMat = null;
+let canalReflector = null;
+let riverWaterMesh = null;
 let eaveCatObj = null;
 let catBaseScaleY = 1;
 let rippleCursor = 0;
@@ -471,8 +473,27 @@ function ensureRoomLoaded() {
     loadGlb('./assets/china-atlas.glb'),
     loadGlb('./assets/jiangnan-river.glb'),
     loadTex('./assets/room-lightmap-warm.webp'),
-    loadTex('./assets/room-lightmap-observatory.webp')
-  ]).then(([roomGltf, atlasGltf, riverGltf, warmLm, obsLm]) => {
+    loadTex('./assets/room-lightmap-observatory.webp'),
+    loadTex('./assets/china-atlas-albedo.webp'),
+    loadTex('./assets/china-atlas-normal.webp')
+  ]).then(([roomGltf, atlasGltf, riverGltf, warmLm, obsLm, atlasAlbedo, atlasNormal]) => {
+    atlasAlbedo.colorSpace = THREE.SRGBColorSpace;
+    atlasAlbedo.flipY = false;
+    atlasAlbedo.anisotropy = 8;
+    atlasAlbedo.needsUpdate = true;
+    atlasNormal.flipY = false;
+    atlasNormal.anisotropy = 8;
+    atlasNormal.needsUpdate = true;
+    const atlasMineralMat = new THREE.MeshStandardMaterial({
+      name: 'AtlasMineralJade',
+      color: 0xffffff,
+      map: atlasAlbedo,
+      normalMap: atlasNormal,
+      normalScale: new THREE.Vector2(0.85, -0.85),
+      roughness: 0.52,
+      metalness: 0.05,
+      vertexColors: false
+    });
     roomAct.group.add(roomGltf.scene);
     roomAct.applyRoomDualLightmaps?.(roomGltf.scene, warmLm, obsLm);
     roomGltf.scene.traverse((obj) => {
@@ -529,6 +550,8 @@ function ensureRoomLoaded() {
           obj.material = buildAtlasRiverShader(0x2a7a96, 0x8ce2ff, 2.0, customShaderUniforms);
         } else if (obj.name.startsWith('River_Spline_')) {
           obj.material = buildAtlasRiverShader(0x2c7d76, 0x76e8d4, 1.8, customShaderUniforms);
+        } else if (obj.name === 'China_Mainland_Relief_0' || obj.name === 'China_Hainan_Relief_0' || obj.name === 'China_Taiwan_Relief_0') {
+          obj.material = atlasMineralMat;
         } else {
           const coreMatch = obj.name.match(/^City_Beacon_(Core|Base)_(\d+)$/);
           if (coreMatch) {
@@ -561,6 +584,12 @@ function ensureRoomLoaded() {
     roomAct.miniRiverMount.add(riverWrap);
 
     miniWaterMat = buildMiniRiverWaterMaterial(clipPlanes);
+    if (!canalReflector) {
+      canalReflector = createCanalPlanarReflector(renderer, isCompactMobile());
+    }
+    miniWaterMat.uniforms.uReflectMap.value = canalReflector.texture;
+    miniWaterMat.uniforms.uReflectMatrix.value = canalReflector.textureMatrix;
+    miniWaterMat.uniforms.uHasReflect.value = 1.0;
     customShaderUniforms.push(miniWaterMat.uniforms.uTime);
 
     let boatCounter = 0;
@@ -601,6 +630,7 @@ function ensureRoomLoaded() {
       }
       if (obj.name === 'River_Bed' || obj.name.includes('Water')) {
         obj.material = miniWaterMat;
+        riverWaterMesh = obj;
       } else if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
@@ -1768,6 +1798,9 @@ function animate() {
   }
 
   updateActiveWorldSimulations(elapsed, dt);
+  if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
+    canalReflector.render(scene, camera, riverWaterMesh);
+  }
   composer.render(dt);
   updateSpatialMarkers();
 }
@@ -1899,9 +1932,51 @@ window.__qzSetSingularityMacro = async (enabled = true) => {
     shopControls.getTarget(camLook);
   }
   updateActiveWorldSimulations(simElapsed, 0.016);
+  if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
+    canalReflector.render(scene, camera, riverWaterMesh);
+  }
   composer.render(0.016);
 };
-window.__qzSpawnLantern = () => spawnWishWithSplash();
+window.__qzSetAtlasMacro = async (enabled = true) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  await ensureRoomLoaded();
+  setRealm('atlas', true);
+  if (enabled) {
+    // 1.8x macro close-up over Qinghai-Tibet / Sichuan Basin / Taihang mountain ridges
+    shopControls.setLookAt(-0.18, 2.02, 1.82, -0.32, 1.05, 0.25, false);
+    shopControls.update(0.1);
+    camPos.copy(camera.position);
+    shopControls.getTarget(camLook);
+  }
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  composer.render(0.016);
+};
+window.__qzSetRiverMacro = async (enabled = true) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  await ensureRoomLoaded();
+  setRealm('river', true);
+  if (enabled) {
+    // 1.8x low-angle close-up over canal water surface, stone bridge reflection & drooping willows
+    shopControls.setLookAt(0.08, 2.08, -6.10, -0.05, 1.32, -9.85, false);
+    shopControls.update(0.1);
+    camPos.copy(camera.position);
+    shopControls.getTarget(camLook);
+  }
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
+    canalReflector.render(scene, camera, riverWaterMesh);
+  }
+  composer.render(0.016);
+};
+window.__qzSpawnLantern = () => {
+  const res = spawnWishWithSplash();
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
+    canalReflector.render(scene, camera, riverWaterMesh);
+  }
+  composer.render(0.016);
+  return res;
+};
 window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {
   shopControls.rotate(dTheta, dPhi, false);
   shopControls.update(0.05);

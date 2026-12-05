@@ -327,34 +327,30 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
 
 
 def build_willow(wood, foliage, tx, ty, tz, lean_x):
-    """Graceful riverside weeping willow with arched branches & cascading leafy willow fronds."""
+    """Graceful riverside weeping willow with arched tiered limbs & slender cascading sprays."""
     base = (tx, ty, tz)
-    mid = (tx + lean_x * 0.65, ty + 1.85, tz + rng.uniform(-0.28, 0.28))
-    top = (tx + lean_x * 1.42, ty + 3.15, tz + rng.uniform(-0.36, 0.36))
-    wood.rod_t(base, mid, 0.21, 0.13, "36251c", 8)
-    wood.rod_t(mid, top, 0.13, 0.065, "3f2c21", 8)
+    mid = (tx + lean_x * 0.58, ty + 1.88, tz + rng.uniform(-0.24, 0.24))
+    top = (tx + lean_x * 1.36, ty + 3.28, tz + rng.uniform(-0.30, 0.30))
+    wood.rod_t(base, mid, 0.20, 0.125, "34231a", 8)
+    wood.rod_t(mid, top, 0.125, 0.062, "3d2a1f", 8)
 
     def add_willow_frond(ox, oy, oz, length, width, yaw_a, sway_x, col):
-        """Thin curved weeping willow leaf ribbon with 4 tapering segments (zero spheres)."""
+        """Slender 8-segment arched weeping willow spray tapering cleanly to a soft tip."""
         ca, sa = cos(yaw_a), sin(yaw_a)
-        segs = 4
+        segs = 8
         pts = []
         for s in range(segs + 1):
             t = s / segs
-            py = oy - length * t
-            px = ox + sway_x * (t * t) * 0.32
-            pz = oz + sin(t * pi) * 0.07 * ca
-            hw = width * (0.35 + 0.65 * sin(t * pi)) * (1.0 - 0.35 * t)
+            # Graceful catenary arch: gentle outward bow near the twig, then vertical drape
+            py = oy - length * (0.28 * t + 0.72 * (t ** 1.32))
+            px = ox + sway_x * (t ** 1.45) * 0.42 + sin(t * pi * 1.15) * 0.09 * ca
+            pz = oz + sin(t * pi * 1.25) * 0.09 * sa
+            hw = width * (0.28 + 0.72 * sin(t * pi)) * (1.0 - 0.72 * t)
             pts.append(w(px - ca * hw, py, pz - sa * hw))
             pts.append(w(px + ca * hw, py, pz + sa * hw))
-        faces = []
-        for s in range(segs):
-            i0 = s * 2
-            faces.append((i0, i0 + 1, i0 + 3, i0 + 2))
-            faces.append((i0 + 2, i0 + 3, i0 + 1, i0))
-        # Build thin double-sided ribbon with slight thickness offset so mesh validation stays clean
+        # Subtle back-shell offset guarantees zero shared-vertex double-sided index bugs
         pts_back = [
-            (p[0] + sa * 0.015, p[1] - ca * 0.015, p[2])
+            (p[0] + sa * 0.009, p[1] - ca * 0.009, p[2])
             for p in pts
         ]
         n = len(pts)
@@ -364,26 +360,40 @@ def build_willow(wood, foliage, tx, ty, tz, lean_x):
             i0 = s * 2
             clean_faces.append((i0, i0 + 1, i0 + 3, i0 + 2))
             clean_faces.append((n + i0 + 2, n + i0 + 3, n + i0 + 1, n + i0))
-        foliage.mesh(all_pts, clean_faces, col, 0.04, smooth=False)
+        foliage.mesh(all_pts, clean_faces, col, 0.04, smooth=True)
 
-    leaf_cols = ("1a3c35", "224940", "16332d", "2a5348", "1e423a")
-    for i in range(8):
-        a = TAU * i / 8 + rng.uniform(-0.18, 0.18)
-        b_start = mid if i % 2 == 0 else top
-        b_end = (top[0] + cos(a) * 1.15 + lean_x * 0.38, top[1] + rng.uniform(-0.15, 0.55), top[2] + sin(a) * 1.22)
-        wood.rod_t(b_start, b_end, 0.052, 0.016, "3c2a20", 6)
-        # Crown spray + cascading weeping willow curtains hanging gently toward the canal
-        for k in range(5):
-            u = 0.35 + 0.65 * (k / 4.0)
-            fx = b_start[0] + (b_end[0] - b_start[0]) * u + rng.uniform(-0.24, 0.24)
-            fy = b_start[1] + (b_end[1] - b_start[1]) * u + rng.uniform(0.05, 0.32)
-            fz = b_start[2] + (b_end[2] - b_start[2]) * u + rng.uniform(-0.24, 0.24)
-            flen = rng.uniform(1.15, 2.25)
-            fw = rng.uniform(0.11, 0.19)
-            fyaw = a + k * 0.85 + rng.uniform(-0.3, 0.3)
-            add_willow_frond(fx, fy, fz, flen, fw, fyaw, lean_x * 0.45, rng.choice(leaf_cols))
-            # Crossed perpendicular frond for full 3D volume from every viewing angle
-            add_willow_frond(fx, fy + 0.06, fz, flen * 0.85, fw * 0.9, fyaw + pi * 0.5, lean_x * 0.40, rng.choice(leaf_cols))
+    inner_cols = ("122e28", "16352e", "1a3c34")
+    outer_cols = ("214a3f", "285749", "326655")
+    for i in range(12):
+        a = TAU * i / 12 + rng.uniform(-0.14, 0.14)
+        tier_up = (i % 3) * 0.24
+        b_start = mid if i % 3 == 0 else top
+        reach = 1.05 + (i % 2) * 0.34
+        b_end = (
+            top[0] + cos(a) * reach + lean_x * 0.44,
+            top[1] + tier_up + rng.uniform(-0.12, 0.58),
+            top[2] + sin(a) * (reach + 0.12),
+        )
+        wood.rod_t(b_start, b_end, 0.044, 0.011, "3a281e", 6)
+        # Fine sub-twig extending the weep outward
+        b_tip = (
+            b_end[0] + cos(a) * 0.42 + lean_x * 0.16,
+            b_end[1] - 0.32,
+            b_end[2] + sin(a) * 0.42,
+        )
+        wood.rod_t(b_end, b_tip, 0.014, 0.006, "422e22", 5)
+
+        for k in range(7):
+            u = 0.24 + 0.76 * (k / 6.0)
+            fx = b_start[0] + (b_end[0] - b_start[0]) * u + rng.uniform(-0.18, 0.18)
+            fy = b_start[1] + (b_end[1] - b_start[1]) * u + rng.uniform(0.02, 0.26)
+            fz = b_start[2] + (b_end[2] - b_start[2]) * u + rng.uniform(-0.18, 0.18)
+            flen = rng.uniform(1.35, 2.65)
+            fw = rng.uniform(0.045, 0.078)
+            fyaw = a + k * 0.72 + rng.uniform(-0.28, 0.28)
+            col = rng.choice(outer_cols if u > 0.65 else inner_cols)
+            add_willow_frond(fx, fy, fz, flen, fw, fyaw, lean_x * 0.48, col)
+            add_willow_frond(fx + rng.uniform(-0.04, 0.04), fy + 0.05, fz, flen * 0.88, fw * 0.92, fyaw + pi * 0.48, lean_x * 0.42, col)
 
 
 def build_banks():
@@ -410,9 +420,10 @@ def build_banks():
             stone.lathe_t((side * 7.55, -4.72, sz + 1.5), [(0, 0.12), (0.48, 0.10), (0.55, 0.13)], 10, "5a6770")
 
         # Staggered Huizhou dwellings along both banks (organic heights & slight setbacks)
-        z_cursor = -63.0
+        z_cursor = -58.5
         specs = [
-            (7.2, 4.4, 0.2),
+            (4.8, 4.1, 0.15),
+            (7.2, 4.5, 0.20),
             (6.4, 5.4, -0.15),
             (7.6, 4.8, 0.25),
             (6.8, 5.7, 0.0),
@@ -426,8 +437,10 @@ def build_banks():
             z_cursor -= depth
 
         # Riverside weeping willows framing the canal
-        build_willow(wood, willow, side * 7.8, -4.80, -76.5, -side * 1.1)
-        build_willow(wood, willow, side * 7.9, -4.80, -96.5, -side * 1.0)
+        build_willow(wood, willow, side * 7.8, -4.80, -76.5, -side * 1.15)
+        build_willow(wood, willow, side * 7.9, -4.80, -96.5, -side * 1.05)
+        if side == 1:
+            build_willow(wood, willow, side * 7.7, -4.80, -68.2, -side * 1.0)
 
 
 # =============================================================================
