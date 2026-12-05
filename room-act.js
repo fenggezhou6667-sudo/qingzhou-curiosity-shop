@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three/three.module.js';
 import { createMiniWishLanternMesh } from './river-water.js';
+import { buildBlackHoleAct } from './blackhole-act.js';
 
 const COMPASS_Z = 0.35;
 const STATIC_SHELL_NAMES = new Set(['Room_Timber_Arch', 'Room_Deep_Walls', 'Room_Books_Curios']);
@@ -467,38 +468,15 @@ export function buildRoomAct(dpr = 1) {
   miniRiverMount.visible = false;
   group.add(miniRiverMount);
 
-  // Singularity Core (Phase 2 preview orb mounted inside Blender Armillary_Assembly!)
+  // Real-Time Schwarzschild Gravitational-Lensing Singularity (Phase 3) mounted inside Armillary_Assembly
   const singularityMount = new THREE.Group();
   singularityMount.name = 'Mini_Singularity_Mount';
   singularityMount.position.set(0.0, 1.98, COMPASS_Z);
   singularityMount.visible = false;
   group.add(singularityMount);
 
-  const singGlowMeshes = [];
-  const singCore = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 36, 28),
-    new THREE.MeshBasicMaterial({ color: 0x020204 })
-  );
-  const singPhotonRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.325, 0.012, 16, 72),
-    new THREE.MeshBasicMaterial({ color: 0xffd282 })
-  );
-  const singAccretionDisk = new THREE.Mesh(
-    new THREE.RingGeometry(0.38, 0.72, 72, 2),
-    new THREE.MeshBasicMaterial({
-      color: 0xffb35c,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.76,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  singAccretionDisk.rotation.x = Math.PI * 0.44;
-  singAccretionDisk.rotation.y = 0.22;
-
-  singGlowMeshes.push(singPhotonRing, singAccretionDisk);
-  singularityMount.add(singCore, singPhotonRing, singAccretionDisk);
+  const blackHoleAct = buildBlackHoleAct(dpr);
+  singularityMount.add(blackHoleAct.group);
 
   const singularitySpot = new THREE.PointLight(0xffb462, 0.0, 9.0, 1.5);
   singularitySpot.position.set(0.0, 2.45, 0.85);
@@ -507,6 +485,10 @@ export function buildRoomAct(dpr = 1) {
   let singPulse = 0.0;
   function triggerSingularityPulse() {
     singPulse = 1.0;
+    blackHoleAct.triggerStardustInfall();
+  }
+  function setSingularityDoppler(enabled) {
+    blackHoleAct.setDopplerMode(enabled);
   }
 
   const extraBloomTargets = [];
@@ -514,7 +496,7 @@ export function buildRoomAct(dpr = 1) {
     if (obj && !extraBloomTargets.includes(obj)) extraBloomTargets.push(obj);
   }
   function getBloomTargets() {
-    return [...singGlowMeshes, ...extraBloomTargets];
+    return [...blackHoleAct.getBloomTargets(), ...extraBloomTargets];
   }
 
   // Subtle floating mini-clouds tied to the elevating Atlas plinth
@@ -739,7 +721,7 @@ export function buildRoomAct(dpr = 1) {
     sealAnimT = 0;
   }
 
-  function update({ elapsed, dt, realm = 'study', focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, prefersReducedMotion }) {
+  function update({ elapsed, dt, camera, realm = 'study', focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, prefersReducedMotion }) {
     winSkyMat.uniforms.uTime.value = elapsed;
     canalSkyMat.uniforms.uTime.value = elapsed;
     skylightSkyMat.uniforms.uTime.value = elapsed;
@@ -827,10 +809,8 @@ export function buildRoomAct(dpr = 1) {
 
     const isSingularity = realm === 'singularity';
     if (singPulse > 0) singPulse = Math.max(0, singPulse - dt * 0.9);
-    if (singularityMount.visible && !prefersReducedMotion) {
-      const spinMult = 1.0 + singPulse * 3.2;
-      singAccretionDisk.rotation.z = -elapsed * (1.2 + singPulse * 4.0);
-      singPhotonRing.scale.setScalar(1.0 + singPulse * 0.08 + Math.sin(elapsed * 2.4) * 0.015);
+    if (singularityMount.visible) {
+      blackHoleAct.update(elapsed, dt, camera, prefersReducedMotion);
     }
     const targetSingLight = isSingularity ? (5.4 + singPulse * 3.5) : 0.0;
     singularitySpot.intensity += (targetSingLight - singularitySpot.intensity) * Math.min(1, dt * 5.0);
@@ -948,6 +928,8 @@ export function buildRoomAct(dpr = 1) {
     getSpawnedLanterns: () => spawnedLanterns,
     triggerSealStamp,
     triggerSingularityPulse,
+    setSingularityDoppler,
+    blackHoleAct,
     registerBloomTarget,
     getBloomTargets,
     update

@@ -104,6 +104,7 @@ const state = {
   selectedAtlasRegion: 'all',
   atlasDrawerOpen: false,
   riverWishesOpen: false,
+  singularityDoppler: false,
 
   // Darkroom modal state
   darkroomWorkSlug: 'still-water',
@@ -703,6 +704,11 @@ const modals = createShopModals({
   onUpdateBookMoyan: () => updateBookMoyanTexture(),
   onTriggerSealStamp: () => roomAct.triggerSealStamp(),
   onTriggerSingularityPulse: () => roomAct.triggerSingularityPulse(),
+  onSetSingularityDoppler: (enabled) => {
+    state.singularityDoppler = Boolean(enabled);
+    roomAct.setSingularityDoppler?.(state.singularityDoppler);
+    modals.renderExhibitDeck(true);
+  },
   onSpawnWishLantern: () => spawnWishWithSplash(),
   onFocusExhibit: (id) => {
     if (id === 'atlas' || id === 'river' || id === 'singularity') {
@@ -1472,6 +1478,7 @@ function updateActiveWorldSimulations(elapsed, dt) {
     roomAct.update({
       elapsed,
       dt,
+      camera,
       realm: state.realm,
       focusedExhibitId: state.focusedExhibit,
       hoveredExhibitId: state.hoveredExhibit,
@@ -1869,6 +1876,30 @@ window.__qzTriggerSeal = () => {
   roomAct.triggerSealStamp();
   updateBookMoyanTexture();
   modals.renderExhibitDeck(true);
+};
+window.__qzSetSingularityMode = (mode) => {
+  const dopp = mode === 'doppler' || mode === true;
+  state.singularityDoppler = dopp;
+  roomAct.setSingularityDoppler?.(dopp);
+  modals.renderExhibitDeck(true);
+};
+window.__qzTriggerStardust = () => {
+  roomAct.triggerSingularityPulse();
+};
+window.__qzSetSingularityMacro = async (enabled = true) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  await ensureRoomLoaded();
+  setRealm('singularity', true);
+  if (enabled) {
+    const mobile = isCompactMobile();
+    const tx = mobile ? 0.0 : 0.34;
+    shopControls.setLookAt(tx, 2.08, 2.02, tx, 1.98, 0.35, false);
+    shopControls.update(0.1);
+    camPos.copy(camera.position);
+    shopControls.getTarget(camLook);
+  }
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  composer.render(0.016);
 };
 window.__qzSpawnLantern = () => spawnWishWithSplash();
 window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {

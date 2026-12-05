@@ -26,6 +26,7 @@ export function createShopModals(ctx) {
     onUpdateBookMoyan,
     onTriggerSealStamp,
     onTriggerSingularityPulse,
+    onSetSingularityDoppler,
     onSpawnWishLantern,
     onFocusExhibit,
     onSelectCity,
@@ -512,21 +513,32 @@ export function createShopModals(ctx) {
     eyebrow.textContent = meta.eyebrow;
     title.textContent = meta.title;
 
-    const deckKey = `${exId}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}|${state.atlasDrawerOpen ? 1 : 0}|${state.riverWishesOpen ? 1 : 0}`;
+    const deckKey = `${exId}|${state.selectedWorkSlug}|${state.selectedPoemSlug}|${state.selectedLabSlug}|${state.selectedSampleIdx}|${state.selectedCityName}|${state.selectedAtlasRegion}|${state.atlasDrawerOpen ? 1 : 0}|${state.riverWishesOpen ? 1 : 0}|${state.singularityDoppler ? 1 : 0}`;
     if (!force && deckKey === lastDeckKey) return;
     lastDeckKey = deckKey;
 
     if (exId === 'singularity') {
+      const isDoppler = Boolean(state.singularityDoppler);
       body.innerHTML = `
-        <p class="deck-lead">拨至「奇点」，屋灯光影温柔退暗，黄铜浑天环中心悬停一颗微缩黑洞（Phase 3 将升级为实时光线步进引力透镜奇观）。</p>
+        <p class="deck-lead">天窗启星穹，黄铜浑天环中心实时积分史瓦西弯曲光线，吸积盘绕事件视界作开普勒旋舞。</p>
+        <div class="pill-row">
+          <button type="button" class="chip-btn${!isDoppler ? ' is-active' : ''}" data-bh-mode="warm">星际暖金</button>
+          <button type="button" class="chip-btn${isDoppler ? ' is-active' : ''}" data-bh-mode="doppler">物理多普勒</button>
+        </div>
         <div class="deck-actions">
           <button type="button" class="hud-btn hud-btn-primary" id="btn-singularity-pulse">投入一缕星尘 ✨</button>
         </div>
       `;
+      body.querySelectorAll('[data-bh-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playChimeSound();
+          onSetSingularityDoppler?.(btn.dataset.bhMode === 'doppler');
+        });
+      });
       body.querySelector('#btn-singularity-pulse')?.addEventListener('click', () => {
         playChimeSound();
         onTriggerSingularityPulse?.();
-        showToast('星尘落入事件视界，激起吸积盘微澜 ✨');
+        showToast('星尘沿测地线坠入事件视界，激起吸积盘辉澜 ✨');
       });
       return;
     }
