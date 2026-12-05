@@ -231,8 +231,8 @@ let eaveCatObj = null;
 let catBaseScaleY = 1;
 let rippleCursor = 0;
 let simElapsed = 0;
-const RIVER_WRAP_SCALE = 0.068;
-const RIVER_WRAP_POS_Z = 79.5 * RIVER_WRAP_SCALE - 0.12;
+const RIVER_WRAP_SCALE = 0.22;
+const RIVER_WRAP_POS_Z = 54.0 * RIVER_WRAP_SCALE - 0.18;
 
 let bookCanvas = null;
 let bookTex = null;
@@ -328,23 +328,9 @@ function spawnWishWithSplash() {
   return res;
 }
 
-function buildRiverTerrariumClipPlanes() {
-  roomAct.miniRiverMount.updateMatrixWorld(true);
-  const m = roomAct.miniRiverMount.matrixWorld;
-  const origin = new THREE.Vector3().setFromMatrixPosition(m);
-  const rotMat = new THREE.Matrix4().extractRotation(m);
-  const right = new THREE.Vector3(1, 0, 0).applyMatrix4(rotMat).normalize();
-  const fwd = new THREE.Vector3(0, 0, 1).applyMatrix4(rotMat).normalize();
-  const up = new THREE.Vector3(0, 1, 0);
-
-  const hx = 1.05;
-  const hz = 1.12;
+function buildOutsideCanalClipPlanes() {
   return [
-    new THREE.Plane().setFromNormalAndCoplanarPoint(right.clone(), origin.clone().addScaledVector(right, -hx)),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(right.clone().negate(), origin.clone().addScaledVector(right, hx)),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone(), origin.clone().addScaledVector(fwd, -hz)),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone().negate(), origin.clone().addScaledVector(fwd, hz)),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(up.clone(), origin.clone().addScaledVector(up, -0.02))
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), -5.82)
   ];
 }
 
@@ -409,7 +395,7 @@ function bindRoomProceduralTextures() {
       pMat.color.setHex(0xffffff);
       pMat.emissiveMap = tex;
       pMat.emissive = new THREE.Color(0xfff0d4);
-      pMat.emissiveIntensity = 0.52;
+      pMat.emissiveIntensity = 0.36;
       pMat.roughness = 0.34;
       pMat.needsUpdate = true;
     }
@@ -475,14 +461,19 @@ function ensureRoomLoaded() {
   if (state.roomLoadingPromise) return state.roomLoadingPromise;
 
   const loader = new GLTFLoader();
+  const texLoader = new THREE.TextureLoader();
   const loadGlb = (url) => new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
+  const loadTex = (url) => new Promise((resolve, reject) => texLoader.load(url, resolve, undefined, reject));
 
   state.roomLoadingPromise = Promise.all([
     loadGlb('./assets/curiosity-room.glb'),
     loadGlb('./assets/china-atlas.glb'),
-    loadGlb('./assets/jiangnan-river.glb')
-  ]).then(([roomGltf, atlasGltf, riverGltf]) => {
+    loadGlb('./assets/jiangnan-river.glb'),
+    loadTex('./assets/room-lightmap-warm.webp'),
+    loadTex('./assets/room-lightmap-observatory.webp')
+  ]).then(([roomGltf, atlasGltf, riverGltf, warmLm, obsLm]) => {
     roomAct.group.add(roomGltf.scene);
+    roomAct.applyRoomDualLightmaps?.(roomGltf.scene, warmLm, obsLm);
     roomGltf.scene.traverse((obj) => {
       if (obj.name) namedObjects.set(obj.name, obj);
       if (obj.isMesh && obj.material) {
@@ -559,12 +550,12 @@ function ensureRoomLoaded() {
     atlasGltf.scene.add(atlasFilaments.group);
     roomAct.registerBloomTarget(atlasFilaments.group);
 
-    // 3. Embed Jiangnan River (ready for Phase 4 Stencil Portal & Water2!)
-    const clipPlanes = buildRiverTerrariumClipPlanes();
+    // 3. Embed Jiangnan River Outside the Back Lattice Casement Window (Phase 2 Open-Window Canal!)
+    const clipPlanes = buildOutsideCanalClipPlanes();
     const riverWrap = new THREE.Group();
     riverWrap.name = 'Mini_JiangnanRiver_Inner';
     riverWrap.scale.setScalar(RIVER_WRAP_SCALE);
-    riverWrap.position.set(0.0, 6.55 * RIVER_WRAP_SCALE + 0.02, RIVER_WRAP_POS_Z);
+    riverWrap.position.set(0.0, 6.50 * RIVER_WRAP_SCALE - 0.18, RIVER_WRAP_POS_Z);
     riverWrap.add(riverGltf.scene);
     roomAct.miniRiverMount.add(riverWrap);
 
@@ -906,10 +897,19 @@ function updateSpatialMarkers() {
       // Anchored beside the warm porch lantern rather than covering the upper gable window (UI-02)
       placePin('cottage', new THREE.Vector3(1.74, 2.92, -15.35), '清舟杂货铺', '随萤火虫入屋', () => startEnterRoomTransition(), false);
     } else if (state.act === 'shop' && state.realm === 'study' && !state.studyFocus) {
-      // Only 3 quiet breathing study whispers (no 5 crowded numbered plaques!)
-      placePin('study-photo', new THREE.Vector3(-4.45, 2.02, 1.32), '摄影暗箱', '', () => focusStudyItem('photo'), true);
-      placePin('study-moyan', new THREE.Vector3(-2.55, 1.98, -2.50), '墨盐诗卷', '', () => focusStudyItem('moyan'), true);
-      placePin('study-lab', new THREE.Vector3(2.55, 2.02, -2.42), '植物标本', '', () => focusStudyItem('lab'), true);
+      // Only 3 quiet breathing study whispers dynamically tracking the Moving Compass Desk anchors (UI-02)
+      const getAnchorPos = (anchorName, fx, fy, fz) => {
+        const aObj = namedObjects.get(anchorName);
+        if (aObj) {
+          const out = new THREE.Vector3();
+          aObj.getWorldPosition(out);
+          return out;
+        }
+        return new THREE.Vector3(fx, fy, fz);
+      };
+      placePin('study-photo', getAnchorPos('Anchor_Mini_PhotoBox', -3.30, 1.95, 0.28), '摄影暗箱', '', () => focusStudyItem('photo'), true);
+      placePin('study-moyan', getAnchorPos('Anchor_Mini_MoyanDesk', -1.35, 1.90, 0.08), '墨盐诗卷', '', () => focusStudyItem('moyan'), true);
+      placePin('study-lab', getAnchorPos('Anchor_Mini_LabBench', 1.95, 1.95, 0.08), '植物标本', '', () => focusStudyItem('lab'), true);
     }
   }
 
@@ -974,12 +974,14 @@ function configureShopControls(realm, studyFocus, instant = false) {
 
   let posePos;
   let poseLook;
+  const mobile = isCompactMobile();
   if (realm === 'study') {
     if (studyFocus) {
       const ex = getExhibitById(studyFocus);
       const p = getInspectPoseFromExhibit(ex);
-      posePos = p.pos;
-      poseLook = p.look;
+      const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
+      posePos = p.pos.clone().add(off);
+      poseLook = p.look.clone().add(off);
       shopControls.minAzimuthAngle = ex.minYaw;
       shopControls.maxAzimuthAngle = ex.maxYaw;
       shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
@@ -990,28 +992,42 @@ function configureShopControls(realm, studyFocus, instant = false) {
       const rm = ROOM_REALMS.study;
       posePos = rm.pos;
       poseLook = rm.target;
-      shopControls.minAzimuthAngle = isCompactMobile() ? -0.58 : -0.34;
-      shopControls.maxAzimuthAngle = isCompactMobile() ? 0.58 : 0.34;
+      shopControls.minAzimuthAngle = mobile ? -0.58 : -0.34;
+      shopControls.maxAzimuthAngle = mobile ? 0.58 : 0.34;
       shopControls.minPolarAngle = 0.88;
       shopControls.maxPolarAngle = 1.46;
-      shopControls.minDistance = 6.0;
-      shopControls.maxDistance = 10.8;
+      shopControls.minDistance = 5.4;
+      shopControls.maxDistance = 9.8;
     }
   } else if (realm === 'singularity') {
     const rm = ROOM_REALMS.singularity;
-    posePos = rm.pos;
-    poseLook = rm.target;
+    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
+    posePos = rm.pos.clone().add(off);
+    poseLook = rm.target.clone().add(off);
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
     shopControls.minPolarAngle = 0.25;
     shopControls.maxPolarAngle = 1.48;
     shopControls.minDistance = 1.85;
     shopControls.maxDistance = 4.6;
+  } else if (realm === 'river') {
+    const rm = ROOM_REALMS.river;
+    const ex = getExhibitById('river');
+    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
+    posePos = rm.pos.clone().add(off);
+    poseLook = rm.target.clone().add(off);
+    shopControls.minAzimuthAngle = ex.minYaw;
+    shopControls.maxAzimuthAngle = ex.maxYaw;
+    shopControls.minPolarAngle = 1.04;
+    shopControls.maxPolarAngle = 1.46;
+    shopControls.minDistance = ex.minDist;
+    shopControls.maxDistance = ex.maxDist;
   } else {
     const ex = getExhibitById(realm);
     const p = getInspectPoseFromExhibit(ex);
-    posePos = p.pos;
-    poseLook = p.look;
+    const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
+    posePos = p.pos.clone().add(off);
+    poseLook = p.look.clone().add(off);
     shopControls.minAzimuthAngle = ex.minYaw;
     shopControls.maxAzimuthAngle = ex.maxYaw;
     shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
@@ -1050,6 +1066,7 @@ function setRealm(realm, instant = false) {
   if (!ROOM_REALMS[realm]) return;
   state.realm = realm;
   if (realm !== 'study') state.studyFocus = null;
+  if (instant) roomAct.snapMorphToRealm?.(realm);
   document.activeElement?.blur?.();
   if (!instant) playChimeSound();
   applyActAtmosphere(state.act, state.realm);
@@ -1063,6 +1080,7 @@ function setRealm(realm, instant = false) {
 
 function focusStudyItem(itemId, instant = false) {
   if (state.act !== 'shop') return;
+  if (instant) roomAct.snapMorphToRealm?.('study');
   if (!itemId) {
     state.realm = 'study';
     state.studyFocus = null;
@@ -1853,5 +1871,96 @@ window.__qzTriggerSeal = () => {
   modals.renderExhibitDeck(true);
 };
 window.__qzSpawnLantern = () => spawnWishWithSplash();
+window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {
+  shopControls.rotate(dTheta, dPhi, false);
+  shopControls.update(0.05);
+  camPos.copy(camera.position);
+  shopControls.getTarget(camLook);
+};
+window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
+  if (state.act !== 'shop') await goAct('shop', true);
+  await ensureRoomLoaded();
+  if (t === null || t === undefined || t < 0) {
+    roomAct.setMorphOverride(null, null, null);
+    setRealm(state.realm, true);
+    return roomAct.getMorphState();
+  }
+  const u = clamp(Number(t) || 0, 0, 1);
+  roomAct.setMorphOverride(fromRealm, toRealm, u);
+  state.studyFocus = null;
+  state.realm = u >= 0.5 ? toRealm : fromRealm;
+  applyActAtmosphere('shop', state.realm);
+  const mobile = isCompactMobile();
+  const poseFor = (r) => {
+    const rm = ROOM_REALMS[r] || ROOM_REALMS.study;
+    if (r === 'atlas') {
+      const ex = getExhibitById('atlas');
+      const p = getInspectPoseFromExhibit(ex);
+      const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
+      return { pos: p.pos.clone().add(off), look: p.look.clone().add(off), fov: ex.fov || rm.fov };
+    }
+    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
+    return { pos: rm.pos.clone().add(off), look: rm.target.clone().add(off), fov: rm.fov };
+  };
+  const pA = poseFor(fromRealm);
+  const pB = poseFor(toRealm);
+  const k = smoothstepJS(0.08, 0.92, u);
+  setCameraFov(THREE.MathUtils.lerp(pA.fov, pB.fov, k));
+  const curP = pA.pos.lerp(pB.pos, k);
+  const curL = pA.look.lerp(pB.look, k);
+  shopControls.setLookAt(curP.x, curP.y, curP.z, curL.x, curL.y, curL.z, false);
+  shopControls.update(0.1);
+  camPos.copy(camera.position);
+  shopControls.getTarget(camLook);
+  syncHudUI();
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  composer.render(0.016);
+  return roomAct.getMorphState();
+};
+window.__qzGetScreenBounds = (names = []) => {
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const out = {};
+  const box = new THREE.Box3();
+  const corner = new THREE.Vector3();
+  for (const nm of names) {
+    const obj = namedObjects.get(nm) || scene.getObjectByName(nm);
+    if (!obj) continue;
+    box.setFromObject(obj);
+    if (box.isEmpty()) continue;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        for (let iz = 0; iz < 2; iz++) {
+          corner.set(
+            ix ? box.max.x : box.min.x,
+            iy ? box.max.y : box.min.y,
+            iz ? box.max.z : box.min.z
+          ).project(camera);
+          const sx = (corner.x * 0.5 + 0.5) * w;
+          const sy = (-corner.y * 0.5 + 0.5) * h;
+          if (sx < minX) minX = sx;
+          if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy;
+          if (sy > maxY) maxY = sy;
+        }
+      }
+    }
+    out[nm] = {
+      minX: Math.round(minX),
+      maxX: Math.round(maxX),
+      minY: Math.round(minY),
+      maxY: Math.round(maxY)
+    };
+  }
+  const deckEl = document.getElementById('station-deck');
+  const r = deckEl ? deckEl.getBoundingClientRect() : null;
+  return {
+    objects: out,
+    deckRect: r ? { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) } : null
+  };
+};
 
 animate();

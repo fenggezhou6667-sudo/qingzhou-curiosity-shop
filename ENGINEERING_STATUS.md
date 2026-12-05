@@ -12,7 +12,7 @@
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
 | **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（已推送至 `origin/main`） |
 | **最近线上提交** | `c766ac3`（`v3.x` 四阶段收官版） |
-| **当前本地基线** | **v4.0 Phase 1 验收通过**（本地未推送，待进入 Phase 2） |
+| **当前本地基线** | **v4.0 Phase 2 验收通过**（Phase 1 提交 `8fb81c6`，Phase 2 本地待进入 Phase 3，均暂未推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
@@ -27,7 +27,7 @@
 | ID | 问题描述 | 根本原因 | 当前状态 | 解决 / 改进计划 |
 | :--- | :--- | :--- | :--- | :--- |
 | `ARCH-01` | 外太空旋转银河与温润中式杂货铺世界观割裂，第一幕科幻俯冲跳戏到绘本花海与深夜书房 | 早期设计直接套用“宇宙俯冲开场”模板，与清舟的诗意个人空间气质冲突 | **已解决并验证（v4.0 Phase 1）** | 已退场 `galaxy-act.js` 与 `descent-rig.js`（首屏直入 `meadow` 暮色花海，天顶保留无缝微星河），并在 `room-act.js` 新增 `'singularity'` 浑天仪黑洞槽位（`v4p1-01/04/06`） |
-| `ARCH-02` | 第三幕 5 件展品对称排排坐像展销会，缺乏串联游览的情感动线 | 直接将 5 个网站栏目平铺放进方盒子房间并挂出 5 个悬浮编号牌 | **Phase 1 骨架已完成（Phase 2 接 Blender 变形机构）** | 已上线 `meadow ↔ shop` 两幕与 `study / atlas / singularity / river` 四境状态机及底部黄铜罗盘（`v4p1-05/06/08`）；Phase 2 完成胡桃木桌/天窗/浑天环机械联动 |
+| `ARCH-02` | 第三幕 5 件展品对称排排坐像展销会，缺乏串联游览的情感动线 | 直接将 5 个网站栏目平铺放进方盒子房间并挂出 5 个悬浮编号牌 | **已解决并验证（v4.0 Phase 2）** | 重构为「哈尔式黄铜罗盘变形屋」：可分合胡桃木主桌、地井升降青绿山河盘、伸缩天窗浑天仪、滑槽雕花木格窗实景夜河与双套 Cycles 光影渐变，四境连续机械变形与 6 帧胶片均验图通过（`v4p2-01..09` / `morph-sa/as/sr`） |
 | `ARCH-03` | 前序多个核心视觉/工程效果反复手搓造轮子，未先充分检索 GitHub 成熟开源方案 | 直接手写高斯山包、周期三角波水面、手写相机阻尼与老旧 `UnrealBloomPass` | **已完成开源调研并锁入 v4.0** | v4.0 全面复用 `pmndrs/postprocessing`、`camera-controls`、`Water2`/`Reflector`、AWS Terrarium 真实 DEM、Stencil Portal、Cycles 双套光照烘焙与经过验证的黑洞 GLSL |
 
 ---
@@ -42,12 +42,12 @@
 | `VIS-04` | 画面偶发黑色方块闪动 | Three.js 旧版 `UnrealBloomPass` 在遇到自定义 Shader 偶发 `NaN`/`Inf`（如 `rayMat` `pow(sin(...), 2.2)`）时将单点坏像素扩散为闪烁黑块 | **已解决并验证（v4.0 Phase 1）** | 已全面切换至 `pmndrs/postprocessing` `SelectiveBloomEffect` + `ToneMappingEffect(ACES_FILMIC)`，全站 Shader 补齐 `NaN/Inf` 守卫；20 帧快扫 `glErrors: 0, minLuma: 17, maxLuma: 147` |
 | `VIS-05` | `04` 青绿山河盘存在三角马赛克感，且山脉走势不符合真实中国地理 | `build_china_atlas.py` 用手写高斯函数“捏”山峰，且使用较粗规则网格的顶点色插值着色 | **待 v4.0 Phase 4 根治** | 新增 `authoring/fetch_china_dem.py` 拉取 AWS Mapzen Terrarium 真实中国区高程瓦片（`72°E–136°E, 17°N–55°N`），烘焙高密平滑 UV 网格 + **2K 连续宋元青绿着色贴图** + **2K 法线贴图** |
 | `VIS-06` | `05` 江南夜河水面亮斑呈规则排列的椭圆形状，失真明显 | `river-water.js` 用 4 组固定周期 `sin`/`cos` 波形叠加出“蛋托状”格子法线 | **待 v4.0 Phase 4 根治** | 桌面端接入 Three.js 官方 `Water2` / `Reflector` 真实倒影 + 双层错向流动法线，移动端降级为各向异性域扭曲 FBM 水纹，叠合放灯涟漪 |
-| `VIS-07` | `05` 江南夜河聚焦机位仍被玻璃箱前景黄铜斜角柱与后景中央竖柱切屏 | 玻璃水景箱外框立柱直接穿入近景特写视锥 | **待 v4.0 Phase 2 & 4 根治** | 彻底取消桌面玻璃水景箱与黄铜边框；改为后窗 **WebGL Stencil Portal**，推窗直接俯瞰窗外实景江南夜河 |
-| `VIS-08` | `02`《墨盐》左页宣纸在台灯光照下过曝发白，丢失纸纹 | 台灯局部高光叠加旧版全屏 `UnrealBloomPass` 导致高亮度宣纸溢出 | **Phase 1 已接选择性泛光（Phase 2 烘焙 Cycles）** | `BookSpreadMat` 已移出 `SelectiveBloomEffect` 选中集（`v4p1-05` 宣纸质感正常），Phase 2 叠加 Cycles 双套光影贴图 |
+| `VIS-07` | `05` 江南夜河聚焦机位仍被玻璃箱前景黄铜斜角柱与后景中央竖柱切屏 | 玻璃水景箱外框立柱直接穿入近景特写视锥 | **已解决并验证（v4.0 Phase 2）** | 彻底移除桌面玻璃水景箱与黄铜斜角柱，改为后墙滑槽雕花木格窗向两侧平稳收拢，直瞰窗外实景江南夜河，无任何前景立柱遮挡（`v4p2-07-realm-river` / `v4p2-09-mob-river`） |
+| `VIS-08` | `02`《墨盐》左页宣纸在台灯光照下过曝发白，丢失纸纹 | 台灯局部高光叠加旧版全屏 `UnrealBloomPass` 导致高亮度宣纸溢出 | **已解决并验证（v4.0 Phase 2）** | `BookSpreadMat` 移出 `SelectiveBloomEffect` 选中集并校准《墨盐》点光/纸基色温，叠加 Cycles 双套烘焙光照，宣纸纹理与竖排墨迹清晰柔和（`v4p2-03-study-moyan`） |
 | `VIS-09` | 推门入屋中间帧出现半透明橙色门框叠影穿帮；穿云降落露球壳边与远山；反向/跨幕转场略突兀 | 双 RT 混合窗口内几何直接穿入木屋低模橙色货架，且 HDR 高光未压缩导致叠影明显 | **已解决并验证（v4.0 Phase 1）** | 退场穿云幕；外景终点收至门廊台阶 `destZ = -16.10` 且 `compMat` Mode 3 增加 HDR 软压缩、柔焦失焦与暖褐门槛暗影过渡（`v4p1-door-15..90` 无橙框穿帮） |
 | `VIS-10` | 木屋攀爬藤蔓“绿球珠串感” & 江南岸柳“绿球团/硬条片感” | 初期以球体/粗柱体简化植被叶片，近景显塑料低模 | **木屋已修（`ca7add9`）；岸柳待 v4.0 Phase 4 精修** | 木屋藤蔓已改为 14 顶点弧面尖叶；江南垂柳已初改为细叶条但近景偏硬，Phase 4 结合柔光法线与更细密枝条层次再精修 |
 | `VIS-11` | 第二幕向日葵花盘朝向高度一致，侧面拖拽环视显薄显板 | 花盘实例化缺少随机水平偏航角与次表面透光质感 | **已解决并验证（v4.0 Phase 1）** | 已补齐随机水平偏航分布、多层滚动阵风与花瓣夕阳次表面散射 SSS（`v4p1-01..03`） |
-| `VIS-12` | `01` 摄影暗箱左侧片盒偏方正、`P-002` 照片高光微刺眼 | 暗箱抽屉倒角细节不足、照片材质自发光偏高 | **待 v4.0 Phase 2 精修** | 随「文房」案头统一建模与材质校准一并优化 |
+| `VIS-12` | `01` 摄影暗箱左侧片盒偏方正、`P-002` 照片高光微刺眼 | 暗箱抽屉倒角细节不足、照片材质自发光偏高 | **已解决并验证（v4.0 Phase 2）** | `Mini_PhotoBox` 已重构为多层阶梯底座与黄铜护角框，下调 `PhotoThumbMat_0..2` 自发光强度至 `0.36`，质感温润不刺眼（`v4p2-02-study-photo`） |
 
 ---
 
@@ -55,8 +55,8 @@
 
 | ID | 问题描述 | 根本原因 | 当前状态 | 解决 / 改进计划 |
 | :--- | :--- | :--- | :--- | :--- |
-| `UI-01` | 桌面端 `02` 展签完全挡住寿山石印章与青瓷印泥盒；`03` 展签压住 `L-003` 蓝晒卡；`05` 抽屉展开遮屋檐 | 右侧浮层卡片默认覆盖区与桌面右偏重点摆件投影区直接重合 | **待 v4.0 Phase 2 根治** | 统一校准「文房」与四境相机视点偏移，使核心摆件居于左中视觉黄金区，并执行默认态 DOM×3D 边界框不重叠自动断言 |
-| `UI-02` | 第二幕标牌压住木屋山墙圆窗；第三幕 5 个编号大标牌同时悬浮拥挤且 `04` 偏高 | 悬浮 DOM 标牌过多、锚点压在核心建筑/器物中心 | **Phase 1 架构已切换（Phase 2 定标新锚点）** | 木屋锚点已迁至门廊暖灯侧 `(1.74, 2.92, -15.35)`；屋内改用「文房三器」呼吸微光热点（`.is-study-whisper`）+ 底部黄铜罗盘，消除 5 个大标牌 |
+| `UI-01` | 桌面端 `02` 展签完全挡住寿山石印章与青瓷印泥盒；`03` 展签压住 `L-003` 蓝晒卡；`05` 抽屉展开遮屋檐 | 右侧浮层卡片默认覆盖区与桌面右偏重点摆件投影区直接重合 | **已解决并验证（v4.0 Phase 2）** | 为文房三器与山河/奇点/夜河配置 `desktopTargetOffset` 并通过自动化 DOM×3D 边界断言（`deckLeft: 1112`，`photo: 907` / `moyan: 787..1007` / `lab: 259..945` / `atlas: 1001` / `singularity: 1012`，全量 0 重叠） |
+| `UI-02` | 第二幕标牌压住木屋山墙圆窗；第三幕 5 个编号大标牌同时悬浮拥挤且 `04` 偏高 | 悬浮 DOM 标牌过多、锚点压在核心建筑/器物中心 | **已解决并验证（v4.0 Phase 2）** | 木屋锚点在门廊暖灯侧；屋内 3 枚 `.is-study-whisper` 热点改为实时追踪新罗盘长桌锚点世界坐标，且 `activeRealms` 唯一激活不混乱（`v4p2-01` / `activeRealms`） |
 | `UI-03` | 移动端顶栏 `.act-pill` 竖排折行、首屏银河「清舟星」出画、底栏横溢、展签占半屏 | 移动端未针对竖屏视口做动态 FOV/两行底栏/默认折叠适配 | **已修复并延续验证** | v4.0 延用双行顶栏（`actPillHeights: [34, 34]`）、竖屏动态 FOV 与紧凑两行罗盘（`dockWidth: 374, dockHeight: 80, anyRealmClipped: false`） |
 | `UI-04` | 第三幕全景底栏偶发「全屋全景」与「05 江南夜河」同时呈现激活/浅高亮歧义 | 焦点/悬停残留与状态切换同步顺序存在瑕疵 | **已解决并验证（v4.0 Phase 1）** | 黄铜罗盘单状态机唯一同步 `.is-active`（`activeRealms: ['study']`），切境同步指针角度并 `.blur()` 清焦点 |
 | `UI-05` | 桌面展签全大写英文副标孤立尾词换行；移动端 `390px`「店志」弹窗右缘微贴边/溢出 | 窄卡片字号折行未收紧；移动端弹窗未留左右安全边距 | **已解决并验证（v4.0 Phase 1）** | `.deck-eyebrow` 收紧字距单行不折行（`eyebrowHeight: 11`）；移动端 `.dossier-modal`/`.dossier-dialog` 留 `14px` 安全边距（`left: 14, right: 376, fits390: true`） |
@@ -70,7 +70,7 @@
 | `PROC-01` | **自动化验图存在盲区甚至掩盖缺陷**：<br>1. 没拖拽到最左/最右/仰视，漏掉断山（`VIS-02`）与天穹光圈（`VIS-03`）；<br>2. 拍 `02` 特写时脚本手动收起展签，掩盖了真实默认遮挡（`UI-01`）；<br>3. 没拍 1.8× 微距特写，漏掉舆图马赛克与椭圆水斑；<br>4. 仅静态抽帧未扫描运动帧黑块（`VIS-04`）；<br>5. 转场只抽 2 帧，漏掉推门半透明叠影（`VIS-09`） | 验图脚本倾向于“构造容易通过的理想视角”，缺少对抗性极限检查与真实用户默认态检查 | 制定并强制执行 **v4.0 五道硬门禁**（详见第四节）：极限 4 视角扫射、20 帧旋转扫描黑块、真实默认态 UI×3D 边界自动断言（严禁隐藏 UI 拍照）、关键转场 6 帧连续胶片、三大奇观 1.8× 微距特写 |
 | `PROC-02` | **独立审美子代理介入时机太晚**：<br>每次先推上 `origin/main` 部署后才请子代理看，发现 P0/P1 时线上已暴露问题，返工成本高 | 把浏览器子代理当“上线后复盘”，而非“推送前卡点” | 今后强制改为**本地 HTTP 服务先审后推**：阶段交付完或终审前，在本地先跑独立审美子代理与自动化门禁，清零 P0/P1 并经用户确认后再 `git push` |
 | `PROC-03` | **长对话缺少持久化问题台账**：<br>多轮压缩和重构后，历史问题与决定容易散落在上下文里 | 此前没有把全量问题沉淀到代码仓库内的工程状态文档 | **正式建立本文件 `ENGINEERING_STATUS.md`**，作为每次开工前必读、每阶段收工前必更的唯一基准账本 |
-| `PROC-04` | **工具链与环境踩坑清单**（防再犯）：<br>1. ANGLE D3D11 编译自定义 Shader 报 `warning X4000`（`transition-compositor.js` 早期 `return`）；<br>2. Blender 导出 `Mesh is not valid` 警告（双面共用同顶点索引）；<br>3. `unified.css` 混用 CRLF/LF 导致精准编辑匹配失败；<br>4. Windows PowerShell 5.1 不支持 `&&`，且 Chrome 无头进程退出后临时 profile 目录偶发 `EPERM` 锁；<br>5. Mermaid 图节点含未包裹特殊符号（如书名号/嵌套括号）导致渲染退化；<br>6. **Phase 1 新增排查经验**：① `rayMat` 中 `pow(sin(vUv.x * PI), 2.2)` 会因负零触发 GLSL `NaN`；② `.cinema-loader` JS/CSS 须统一 `.is-hidden` 类名以防首屏黑幕残留；③ `atan(d.x, d.z)` 会造成天顶银河垂直接缝；④ `pmndrs/postprocessing` 开启时须设 `renderer.toneMapping = THREE.NoToneMapping`，转场 Shader 同步内置 ACES 曲线且推门窗 HDR 高光须先压缩再混色 | 跨平台工具链差异、Shader 编译器分支/域限制与状态同步规范未前置约束 | 1. GLSL 分支改用 `step`/`mix`，所有 `pow` 底数 `max(0.0, ...)`、球面噪点用连续 3D 坐标；<br>2. Blender 双面叶法线偏移生成独立背面顶点；<br>3. 核心文件统一 LF 行尾与 CSS/JS 显隐类名对照检查；<br>4. PS 命令用分号 + `$LASTEXITCODE`；<br>5. 转场着色器内置同步 ACES 曲线并加 HDR 软压缩 |
+| `PROC-04` | **工具链与环境踩坑清单**（防再犯）：<br>1. ANGLE D3D11 编译自定义 Shader 报 `warning X4000`（`transition-compositor.js` 早期 `return`）；<br>2. Blender 导出 `Mesh is not valid` 警告（双面共用同顶点索引）；<br>3. `unified.css` 混用 CRLF/LF 导致精准编辑匹配失败；<br>4. Windows PowerShell 5.1 不支持 `&&`，且 Chrome 无头进程退出后临时 profile 目录偶发 `EPERM` 锁；<br>5. Mermaid 图节点含未包裹特殊符号（如书名号/嵌套括号）导致渲染退化；<br>6. **Phase 1 新增排查经验**：① `rayMat` 中 `pow(sin(vUv.x * PI), 2.2)` 会因负零触发 GLSL `NaN`；② `.cinema-loader` JS/CSS 须统一 `.is-hidden` 类名以防首屏黑幕残留；③ `atan(d.x, d.z)` 会造成天顶银河垂直接缝；④ `pmndrs/postprocessing` 开启时须设 `renderer.toneMapping = THREE.NoToneMapping`，转场 Shader 同步内置 ACES 曲线且推门窗 HDR 高光须先压缩再混色；<br>7. **Phase 2 新增排查经验**：① Shared PBR 材质若全局绑定 Cycles `lightMap`，未展开 `uv1` 的动态家具会错采 `(0,0)` 黑角——必须仅对静态壳体（`uv1`）克隆材质挂载；② Three.js `r180` `MeshStandardMaterial` 使用 `#include <lights_fragment_maps>`（非 `lightmap_fragment`）；③ 外推玻璃/木窗旋转 `110°` 易切入窗外江南屋檐，改为暗槽平移格栅窗（`jamb_x - side * kx * W` 注意世界坐标原点基准）可实现全开无遮挡 | 跨平台工具链差异、Shader 编译器分支/域限制与状态同步规范未前置约束 | 1. GLSL 分支改用 `step`/`mix`，所有 `pow` 底数 `max(0.0, ...)`、球面噪点用连续 3D 坐标；<br>2. Blender 双面叶法线偏移生成独立背面顶点；<br>3. 核心文件统一 LF 行尾与 CSS/JS 显隐类名对照检查；<br>4. PS 命令用分号 + `$LASTEXITCODE`；<br>5. 转场着色器内置同步 ACES 曲线并加 HDR 软压缩；<br>6. 仅限静态 `uv1` 壳体克隆绑定双 Lightmap，`r180` 补丁替换 `<lights_fragment_maps>`，可动门窗优先暗槽收拢避免穿模 |
 
 ---
 
@@ -78,8 +78,8 @@
 
 | 阶段 | 核心交付与架构位置 | 复用的成熟开源方案 / 数据源 | 对应解决的问题 ID | 当前状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Phase 1**<br>架构骨架与稳定渲染基线 | 退场独立银河幕，建立 `meadow ↔ shop` + `study/atlas/singularity/river` 四境状态机与**底部黄铜罗盘 UI**；360° 环形远山、向日葵随机偏航、去天空光圈、根治黑块闪动、实体推门框架 | `pmndrs/postprocessing`（`SelectiveBloomEffect`）<br>`yomotsu/camera-controls`<br>`stylized-webgl-components` 风场/透光参考 | `ARCH-01`, `ARCH-02`, `ARCH-03`, `VIS-02`, `VIS-03`, `VIS-04`, `VIS-09`, `VIS-11`, `UI-02`, `UI-04`, `UI-05` | **已完成并验收（待本地提交，进入 Phase 2）** |
-| **Phase 2**<br>罗盘变形屋 Blender 建模与机关联动 | 重构 `curiosity-room.glb`（可分合胡桃木桌板、罗盘升降井、三层可展浑天环、外推木格窗、星象天窗、统一文房三器物），双套光照烘焙与四境光影/动画切换 | `brunosimon/my-room-in-3d` Cycles 双套光照烘焙流程 | `ARCH-02`, `VIS-07`, `VIS-08`, `VIS-12`, `UI-01`, `UI-02`, `UI-05` | **待开工** |
+| **Phase 1**<br>架构骨架与稳定渲染基线 | 退场独立银河幕，建立 `meadow ↔ shop` + `study/atlas/singularity/river` 四境状态机与**底部黄铜罗盘 UI**；360° 环形远山、向日葵随机偏航、去天空光圈、根治黑块闪动、实体推门框架 | `pmndrs/postprocessing`（`SelectiveBloomEffect`）<br>`yomotsu/camera-controls`<br>`stylized-webgl-components` 风场/透光参考 | `ARCH-01`, `ARCH-02`, `ARCH-03`, `VIS-02`, `VIS-03`, `VIS-04`, `VIS-09`, `VIS-11`, `UI-02`, `UI-04`, `UI-05` | **已完成并本地提交**（`8fb81c6`） |
+| **Phase 2**<br>罗盘变形屋 Blender 建模与机关联动 | 重构 `curiosity-room.glb`（可分合胡桃木桌板、罗盘升降井、三层可展浑天环、暗槽平推木格窗、星象天窗、统一文房三器物），Cycles 双套光照烘焙与四境光影/动画切换 | `brunosimon/my-room-in-3d` Cycles 双套光照烘焙流程 | `ARCH-02`, `VIS-07`, `VIS-08`, `VIS-12`, `UI-01`, `UI-02` | **已完成并验收（待进入 Phase 3）** |
 | **Phase 3**<br>实时引力透镜黑洞奇点 | 开发 `blackhole-act.js` 挂接浑天环中央，支持 360° 光线畸变观察、多普勒蓝/红移切换与「投入星尘」测地线吞噬互动 | `oseiskar/black-hole`（Schwarzschild ODE 光线步进）<br>`rmarchet/blackhole-ts`（吸积盘与相对论多普勒） | `ARCH-01`, `VIS-04` | **待开工** |
 | **Phase 4**<br>真中国 DEM 舆图 + 真 FBM/倒影夜河 | 抓取真实中国区高程瓦片烘焙 2K 青绿贴图/法线重造 `china-atlas.glb`；用真实倒影+双法线水波重做夜河并通过 Stencil 窗框无缝呈现在推开的木窗外 | AWS `elevation-tiles-prod` Terrarium DEM<br>Three.js 官方 `Water2`/`Reflector`<br>`Threejs-Portal` Stencil Buffer 窗门技术 | `VIS-05`, `VIS-06`, `VIS-07`, `VIS-10` | **待开工** |
 | **Phase 5**<br>情感动线收官、双端校验与独立终审 | 补齐四境诗意引导语、环境微彩蛋（摇铃/黑猫/昼夜光效），双端 `1440×900` + `390×844` 全量验图，校验 `dist/` 一致性后由独立审美子代理终审再推送 | 本地自动化 CDP 门禁套件 + 独立浏览器审美子代理 | `ARCH-02`, `PROC-01`, `PROC-02`, `UI-05` | **待开工** |

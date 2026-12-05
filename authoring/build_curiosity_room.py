@@ -1,13 +1,17 @@
-"""Build the Single-Room Curiosity Shop Gallery ('清舟的杂货铺 · 一屋奇珍阁').
-Houses all 5 interactive miniature worlds in one warm, crystal-clear timber room:
-  1. Mini_PhotoBox (Left): Vintage Walnut & Brass Slide Lightbox + Pull-out Slide Tray + TLR Camera
-  2. Mini_MoyanDesk (Back-Left): Curved-page Book_Moyan + Animated ZhuSha Seal + Inkstone + Silk Lamp
-  3. Mini_LabBench (Back-Right): Hinged-Lid Herbarium Vitrine + Articulated Emerald Lamp + 3 Blueprints
-  4. Mini_ChinaAtlas (Center Pedestal): Octagonal Rosewood & Brass Showcase Pedestal for china-atlas.glb
-  5. Mini_RiverTerrarium (Right): Brass-Framed Glass Diorama Terrarium Case for jiangnan-river.glb
+"""Build the Moving Brass-Compass Curiosity Shop Gallery (v4.0 Phase 2).
+Howl's-Moving-Castle inspired transforming timber atelier housing 4 realms:
+  I.   study       - Split walnut wings closed as ONE sweeping desk (Mini_PhotoBox, Mini_MoyanDesk, Mini_LabBench)
+  II.  atlas       - Walnut wings slide apart on brass rails; Compass_Elevator_Plinth rises out of circular floor well
+  III. singularity - Plinth lowers flush; Skylight shutters retract; Armillary_Assembly descends from ceiling
+  IV.  river       - Back carved lattice Window_Left_Casement & Window_Right_Casement swing outward onto real canal
+
+Also bakes two real Cycles irradiance lightmaps (1024x1024 WebP) on LightmapUV (TEXCOORD_1)
+for the static architectural shell:
+  - assets/room-lightmap-warm.webp (warm candle/lamp nocturnal study)
+  - assets/room-lightmap-observatory.webp (dimmed study + cool indigo skylight starlight glow)
 
 Run with: blender --background --factory-startup --python authoring/build_curiosity_room.py
-Exports: authoring/curiosity-room.blend, assets/curiosity-room.glb, dist/assets/curiosity-room.glb
+Exports: authoring/curiosity-room.blend, assets/curiosity-room.glb, assets/room-lightmap-*.webp (+ dist/ copies)
 """
 from pathlib import Path
 from math import sin, cos, pi, sqrt
@@ -26,6 +30,11 @@ rng = Random(719)
 if not bpy.app.background:
     raise RuntimeError("Run build_curiosity_room.py in background Blender")
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
+COMPASS_Z = 0.35
+WELL_RADIUS = 1.66
+SKYLIGHT_Y = 6.28
+STATIC_SHELL_NAMES = {"Room_Timber_Arch", "Room_Deep_Walls", "Room_Books_Curios"}
 
 
 def w(tx, ty, tz):
@@ -80,22 +89,22 @@ mat_wood = make_pigment_mat("RoomTimberPigment", metallic=0.04, roughness=0.52)
 mat_clay = make_pigment_mat("RoomCraftPigment", metallic=0.0, roughness=0.76)
 mat_seal_stone = make_pigment_mat("ShoushanSealStone", metallic=0.04, roughness=0.38)
 mat_plaster = make_pigment_mat("RoomPlasterPigment", metallic=0.0, roughness=0.88)
-mat_brass = make_pigment_mat("WarmBrass", metallic=0.82, roughness=0.38)
+mat_brass = make_pigment_mat("WarmBrass", metallic=0.84, roughness=0.34)
 mat_lamp_glow = make_pigment_mat("RoomLampGlow", metallic=0.0, roughness=0.22, glow_color=(1.0, 0.72, 0.34), glow=2.4)
 mat_jade_glow = make_pigment_mat("RoomJadeGlow", metallic=0.0, roughness=0.30, glow_color=(0.38, 0.92, 0.78), glow=1.35)
-mat_lightbox = make_pigment_mat("PhotoLightboxGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.80, 0.50), glow=0.48)
+mat_lightbox = make_pigment_mat("PhotoLightboxGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.80, 0.50), glow=0.45)
 
 mat_desk_top = make_named_mat("DeskTopWood", "583824", metallic=0.02, roughness=0.46)
-mat_book_spread = make_named_mat("BookSpreadMat", "efe3cb", metallic=0.0, roughness=0.92)
+mat_book_spread = make_named_mat("BookSpreadMat", "e8dcc6", metallic=0.0, roughness=0.94)
 mat_ink_pool = make_named_mat("InkPoolGloss", "0e1218", metallic=0.14, roughness=0.16)
 mat_ink_stone = make_named_mat("InkStone", "252c35", metallic=0.08, roughness=0.40)
 mat_celadon = make_named_mat("CeladonCup", "96bbb0", metallic=0.05, roughness=0.16)
 mat_tea = make_named_mat("TeaLiquid", "80622d", metallic=0.02, roughness=0.12)
-mat_emerald = make_named_mat("EmeraldShade", "2c9274", metallic=0.12, roughness=0.22, glow_hex="40b892", glow=0.62)
-mat_glass = make_named_mat("GlassCase", "cff6ef", metallic=0.04, roughness=0.07, opacity=0.18)
+mat_emerald = make_named_mat("EmeraldShade", "2c9274", metallic=0.12, roughness=0.22, glow_hex="40b892", glow=0.58)
+mat_glass = make_named_mat("GlassCase", "cff6ef", metallic=0.04, roughness=0.07, opacity=0.16)
 mat_bp = [make_named_mat(f"LabBlueprintMat_{i}", "203a48", roughness=0.62) for i in range(3)]
 mat_slide = [make_named_mat(f"HerbariumSlideMat_{i}", "1d3430", roughness=0.62) for i in range(4)]
-mat_photo_thumb = [make_named_mat(f"PhotoThumbMat_{i}", "d8c09a", roughness=0.35, glow_hex="f5d6a4", glow=0.42) for i in range(3)]
+mat_photo_thumb = [make_named_mat(f"PhotoThumbMat_{i}", "d8c09a", roughness=0.35, glow_hex="f5d6a4", glow=0.34) for i in range(3)]
 
 parts = []
 
@@ -133,7 +142,7 @@ class Part:
         if smooth:
             self.smooth_ranges.append(range(f0, len(self.faces)))
 
-    def box_t(self, tc, half_t, color="ffffff", jitter=0.025, uv_top=False, yaw=0.0):
+    def box_t(self, tc, half_t, color="ffffff", jitter=0.025, uv_top=False, yaw=0.0, uv_repeat=(1.0, 1.0)):
         cx, cy, cz = tc
         hx, hy, hz = half_t
         ca, sa = cos(yaw), sin(yaw)
@@ -149,7 +158,13 @@ class Part:
             (3, 2, 1, 0), (4, 5, 6, 7),
             (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
         ]
-        fuvs = [[(0, 0), (1, 0), (1, 1), (0, 1)]] * 6 if uv_top else None
+        if uv_top:
+            rx, rz = uv_repeat
+            top_uv = [(0.0, 0.0), (rx, 0.0), (rx, rz), (0.0, rz)]
+            side_uv = [(0.0, 0.0), (0.25 * rx, 0.0), (0.25 * rx, 0.15), (0.0, 0.15)]
+            fuvs = [side_uv, top_uv, side_uv, side_uv, side_uv, side_uv]
+        else:
+            fuvs = None
         self.mesh(pts, faces, color, jitter, face_uvs=fuvs)
 
     def quad_top_t(self, tc, hw, hd, color="ffffff", yaw=0.0):
@@ -180,6 +195,42 @@ class Part:
         faces.append(tuple(range(top_lo, top_lo + sides)))
         self.mesh(pts, faces, color, jitter, smooth=smooth)
 
+    def torus_t(self, tc, major_r, minor_r, major_segs=56, minor_segs=10, color="c89c58", tilt_x=0.0, tilt_y=0.0, tilt_z=0.0):
+        """Generate a clean closed brass torus centered at Three.js coordinate tc."""
+        cx, cy, cz = tc
+        cx_x, sx_x = cos(tilt_x), sin(tilt_x)
+        cy_y, sy_y = cos(tilt_y), sin(tilt_y)
+        cz_z, sz_z = cos(tilt_z), sin(tilt_z)
+        pts = []
+        for i in range(major_segs):
+            u = TAU * i / major_segs
+            cu, su = cos(u), sin(u)
+            for j in range(minor_segs):
+                v = TAU * j / minor_segs
+                cv, sv = cos(v), sin(v)
+                lx = (major_r + minor_r * cv) * cu
+                ly = minor_r * sv
+                lz = (major_r + minor_r * cv) * su
+                # Apply X -> Y -> Z Euler tilt in Three.js space
+                y1 = ly * cx_x - lz * sx_x
+                z1 = ly * sx_x + lz * cx_x
+                x2 = lx * cy_y + z1 * sy_y
+                z2 = -lx * sy_y + z1 * cy_y
+                x3 = x2 * cz_z - y1 * sz_z
+                y3 = x2 * sz_z + y1 * cz_z
+                pts.append(w(cx + x3, cy + y3, cz + z2))
+        faces = []
+        for i in range(major_segs):
+            ni = (i + 1) % major_segs
+            for j in range(minor_segs):
+                nj = (j + 1) % minor_segs
+                a = i * minor_segs + j
+                b = ni * minor_segs + j
+                c = ni * minor_segs + nj
+                d = i * minor_segs + nj
+                faces.append((a, b, c, d))
+        self.mesh(pts, faces, color, 0.015, smooth=True)
+
     def rod_t(self, p1_t, p2_t, r1, r2, color="ffffff", sides=8, smooth=True):
         p = w(*p1_t)
         q = w(*p2_t)
@@ -202,6 +253,38 @@ class Part:
         faces.append(tuple(range(sides, 2 * sides)))
         self.mesh(pts, faces, color, 0.02, smooth=smooth)
 
+    def ring_well_slab_t(self, cx, cz, inner_r, half_ext, y_top, y_bot, color="281911", segs=48):
+        """Square floor slab spanning [cx-half_ext, cx+half_ext] x [cz-half_ext, cz+half_ext]
+        with an exact circular cutout of radius inner_r around (cx, cz).
+        """
+        pts_top_in, pts_top_out, pts_bot_in, pts_bot_out = [], [], [], []
+        for i in range(segs):
+            ang = TAU * i / segs
+            ca, sa = cos(ang), sin(ang)
+            ix = cx + ca * inner_r
+            iz = cz + sa * inner_r
+            denom = max(abs(ca), abs(sa), 1e-6)
+            ox = cx + (ca / denom) * half_ext
+            oz = cz + (sa / denom) * half_ext
+            pts_top_in.append(w(ix, y_top, iz))
+            pts_top_out.append(w(ox, y_top, oz))
+            pts_bot_in.append(w(ix, y_bot, iz))
+            pts_bot_out.append(w(ox, y_bot, oz))
+        pts = pts_top_in + pts_top_out + pts_bot_in + pts_bot_out
+        faces = []
+        for i in range(segs):
+            k = (i + 1) % segs
+            ti0, ti1 = i, k
+            to0, to1 = segs + i, segs + k
+            bi0, bi1 = 2 * segs + i, 2 * segs + k
+            bo0, bo1 = 3 * segs + i, 3 * segs + k
+            # Top face (normal +Y), Inner shaft wall, Bottom face, Outer border
+            faces.append((ti0, to0, to1, ti1))
+            faces.append((ti0, ti1, bi1, bi0))
+            faces.append((bi0, bi1, bo1, bo0))
+            faces.append((to0, bo0, bo1, to1))
+        self.mesh(pts, faces, color, 0.025, smooth=False)
+
     def finish(self):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.verts, [], self.faces)
@@ -210,7 +293,7 @@ class Part:
         for poly, rgba in zip(mesh.polygons, self.pigment):
             for li in poly.loop_indices:
                 pigment.data[li].color = rgba
-        if self.has_uv:
+        if self.has_uv or self.name in STATIC_SHELL_NAMES:
             uv_layer = mesh.uv_layers.new(name="UVMap")
             for poly, fuv in zip(mesh.polygons, self.uvs):
                 for li, uv in zip(poly.loop_indices, fuv):
@@ -251,7 +334,7 @@ def make_empty(name, tc, parent=None, props=None):
 
 
 # =============================================================================
-# 1. COZY NOCTURNAL CURIOSITY SHOP SHELL (Rich Dark Cedar + Twilight Window)
+# 1. COZY NOCTURNAL COMPASS ATELIER SHELL (Floor Well, Rails & Skylight Opening)
 # =============================================================================
 def build_room_shell():
     root = make_empty("Curiosity_Room_Shell", (0, 0, 0))
@@ -261,27 +344,87 @@ def build_room_shell():
     brass = Part("Room_Hardware_Brass", root, mat_brass)
     glow = Part("Room_Warm_Sconces", root, mat_lamp_glow)
 
-    # Room footprint: x in [-8.2, 8.2], y in [0.0, 6.8], z in [-5.6, 8.8]
-    # Rich dark-walnut hardwood floor planks
-    for i in range(26):
-        z = -5.4 + i * 0.56
-        wood.box_t((0.0, -0.05, z), (8.3, 0.05, 0.27), rng.choice(["251710", "2c1c14", "20140e"]), 0.04)
+    # 1A. Walnut Plank Floor with Clean Circular Well Cutout at (0.0, COMPASS_Z)
+    well_half = 1.92  # square collar [x in -1.92..1.92, z in 0.35-1.92..0.35+1.92 = -1.57..2.27]
+    wood.ring_well_slab_t(0.0, COMPASS_Z, WELL_RADIUS, well_half, 0.0, -0.10, "261810", segs=48)
 
-    # Woven crimson-indigo carpet rug under center atlas pedestal
-    decor.box_t((0.0, 0.012, 0.65), (2.85, 0.012, 2.35), "341b22", 0.03)
-    decor.box_t((0.0, 0.016, 0.65), (2.62, 0.010, 2.12), "232d3a", 0.02)
+    # Outer floor planks surrounding the center square without overlap
+    # Back planks (z from -5.60 to -1.57) & Front planks (z from 2.27 to 8.60)
+    z_cursor = -5.60
+    while z_cursor < 8.45:
+        zc = z_cursor + 0.275
+        col = rng.choice(["251710", "2c1c14", "20140e"])
+        if -1.57 < zc < 2.27:
+            # Split into left & right planks beside well_half
+            side_hw = (7.9 - well_half) * 0.5
+            side_cx = well_half + side_hw
+            wood.box_t((-side_cx, -0.05, zc), (side_hw, 0.05, 0.27), col, 0.04)
+            wood.box_t((side_cx, -0.05, zc), (side_hw, 0.05, 0.27), col, 0.04)
+        else:
+            wood.box_t((0.0, -0.05, zc), (7.9, 0.05, 0.27), col, 0.04)
+        z_cursor += 0.55
 
-    # Deep warm nocturnal charcoal-umber plaster walls (so dark contrast stays rich, NEVER washed-out grey!)
-    # Back wall (z = -5.6) with wide tall center-arch sunset/starlight window x in [-2.6, 2.6], y in [1.4, 4.9]
-    wall.box_t((-5.4, 3.4, -5.65), (2.8, 3.4, 0.16), "2a221d", 0.02)
-    wall.box_t((5.4, 3.4, -5.65), (2.8, 3.4, 0.16), "2a221d", 0.02)
-    wall.box_t((0.0, 0.7, -5.65), (2.6, 0.7, 0.16), "2a221d", 0.02)
-    wall.box_t((0.0, 5.85, -5.65), (2.6, 0.95, 0.16), "2a221d", 0.02)
-    # Left & right walls
+    # Circular Well Shaft Cylinder (extends down to y = -1.42) & Dark Base Disk + Flush Brass Ring
+    well_base = Part("Compass_Well_Base", root, mat_wood)
+    well_ring = Part("Compass_Well_Ring", root, mat_brass)
+    well_base.lathe_t((0.0, -1.42, COMPASS_Z), [(0.0, 1.72), (0.08, 1.72)], 48, "120b08", 0.01, smooth=True)
+    # Hollow shaft wall ring around r = 1.66..1.72
+    shaft_pts = []
+    segs = 48
+    for cy_s in (-1.42, 0.0):
+        for r_s in (WELL_RADIUS, WELL_RADIUS + 0.06):
+            for i in range(segs):
+                a = TAU * i / segs
+                shaft_pts.append(w(r_s * cos(a), cy_s, COMPASS_Z + r_s * sin(a)))
+    shaft_faces = []
+    for i in range(segs):
+        k = (i + 1) % segs
+        bi0, bi1 = i, k
+        bo0, bo1 = segs + i, segs + k
+        ti0, ti1 = 2 * segs + i, 2 * segs + k
+        to0, to1 = 3 * segs + i, 3 * segs + k
+        shaft_faces.append((bi0, ti0, ti1, bi1))
+        shaft_faces.append((to0, bo0, bo1, to1))
+    well_base.mesh(shaft_pts, shaft_faces, "1c110c", 0.02, smooth=True)
+
+    # Flush Inlaid Brass Floor Compass Bezel & 24 Degree Ticks around the Well Opening
+    well_ring.torus_t((0.0, 0.008, COMPASS_Z), WELL_RADIUS + 0.05, 0.045, 56, 8, "cfa15c")
+    for tick in range(24):
+        ang = TAU * tick / 24
+        tx = (WELL_RADIUS + 0.16) * cos(ang)
+        tz = COMPASS_Z + (WELL_RADIUS + 0.16) * sin(ang)
+        len_t = 0.09 if tick % 6 == 0 else 0.05
+        well_ring.box_t((tx, 0.007, tz), (len_t, 0.006, 0.014), "d4a762", 0.01, yaw=-ang)
+
+    # Recessed Inlaid Floor Brass Sliding Rails for the Split Desk Wings!
+    for rail_z in (-0.88, 1.18):
+        well_ring.box_t((0.0, 0.009, rail_z), (6.40, 0.008, 0.036), "b88c4e", 0.015)
+
+    # Woven Carpet Framing Front & Back Sides of Brass Compass Ring
+    decor.box_t((0.0, 0.010, -2.55), (2.75, 0.010, 0.72), "341b22", 0.03)
+    decor.box_t((0.0, 0.010, 3.15), (2.95, 0.010, 0.85), "341b22", 0.03)
+    decor.box_t((0.0, 0.014, 3.15), (2.72, 0.008, 0.66), "232d3a", 0.02)
+
+    # 1B. Charcoal-Umber Walls recessed back slightly (z = -5.72) to form a pocket channel behind pilasters for sliding casements
+    wall.box_t((-5.38, 3.4, -5.72), (2.83, 3.4, 0.16), "2a221d", 0.02)
+    wall.box_t((5.38, 3.4, -5.72), (2.83, 3.4, 0.16), "2a221d", 0.02)
+    wall.box_t((0.0, 0.72, -5.72), (2.56, 0.72, 0.16), "2a221d", 0.02)
+    wall.box_t((0.0, 5.86, -5.72), (2.56, 0.96, 0.16), "2a221d", 0.02)
     wall.box_t((-8.25, 3.4, 1.5), (0.16, 3.4, 7.3), "261f1a", 0.02)
     wall.box_t((8.25, 3.4, 1.5), (0.16, 3.4, 7.3), "261f1a", 0.02)
 
-    # Wainscoting wood paneling (lower 1.35m) + vertical structural posts & rafters
+    # 1C. Ceiling Deck with Rectangular Observatory Skylight Aperture (x in [-2.25, 2.25], z in [-1.35, 2.05])
+    wall.box_t((-5.25, 6.45, 1.5), (3.0, 0.14, 7.3), "1e1612", 0.02)
+    wall.box_t((5.25, 6.45, 1.5), (3.0, 0.14, 7.3), "1e1612", 0.02)
+    wall.box_t((0.0, 6.45, -3.55), (2.25, 0.14, 2.20), "1e1612", 0.02)
+    wall.box_t((0.0, 6.45, 5.42), (2.25, 0.14, 3.38), "1e1612", 0.02)
+    # Coamed cedar skylight frame
+    wood.box_t((0.0, 6.28, -1.42), (2.35, 0.14, 0.08), "332016", 0.02)
+    wood.box_t((0.0, 6.28, 2.12), (2.35, 0.14, 0.08), "332016", 0.02)
+    wood.box_t((-2.32, 6.28, COMPASS_Z), (0.08, 0.14, 1.82), "332016", 0.02)
+    wood.box_t((+2.32, 6.28, COMPASS_Z), (0.08, 0.14, 1.82), "332016", 0.02)
+
+    # Wainscoting & Timber Columns / Rafters (excluding skylight opening!)
     wood.box_t((-5.4, 0.68, -5.45), (2.75, 0.68, 0.06), "332016", 0.03)
     wood.box_t((5.4, 0.68, -5.45), (2.75, 0.68, 0.06), "332016", 0.03)
     wood.box_t((0.0, 0.68, -5.45), (2.65, 0.68, 0.06), "332016", 0.03)
@@ -290,21 +433,17 @@ def build_room_shell():
 
     for px in (-8.0, -5.2, -2.68, 2.68, 5.2, 8.0):
         wood.box_t((px, 3.4, -5.38), (0.14, 3.4, 0.18), "2c1b12", 0.03)
-    for pz in (-5.2, -1.6, 2.0, 5.6):
+    for pz in (-5.2, -1.6, 2.25, 5.6):
         wood.box_t((-7.98, 3.4, pz), (0.16, 3.4, 0.16), "2b1a12", 0.03)
         wood.box_t((7.98, 3.4, pz), (0.16, 3.4, 0.16), "2b1a12", 0.03)
-        # Overhead cedar beam + ceiling rafters
         wood.box_t((0.0, 6.25, pz), (8.1, 0.16, 0.16), "24160f", 0.03)
 
-    # Carved Lattice Back Window Frame (looking out onto deep clear twilight/starlight sky!)
-    wood.box_t((0.0, 1.42, -5.42), (2.75, 0.09, 0.24), "3f271a", 0.02)  # sill
-    wood.box_t((0.0, 4.92, -5.42), (2.75, 0.11, 0.24), "372116", 0.02)  # lintel
-    for wx in (-1.7, -0.85, 0.0, 0.85, 1.7):
-        wood.box_t((wx, 3.17, -5.52), (0.035, 1.72, 0.045), "442b1d", 0.02)
-    for wy in (2.25, 3.15, 4.05):
-        wood.box_t((0.0, wy, -5.52), (2.62, 0.035, 0.045), "442b1d", 0.02)
+    # Carved Cedar Balcony Window Sill & Outer Framing (NO fixed bars across the center!)
+    wood.box_t((0.0, 1.38, -5.42), (2.78, 0.08, 0.28), "3f271a", 0.02)
+    wood.box_t((0.0, 4.94, -5.42), (2.78, 0.10, 0.24), "372116", 0.02)
+    brass.box_t((0.0, 1.47, -5.22), (2.56, 0.015, 0.025), "c89c58", 0.01)
 
-    # Built-in Antique Curiosity Shelves on back-left & back-right walls (curated books, slipcases & 4 distinct curiosities)
+    # Built-in Curiosity Bookshelves on back-left & back-right walls
     book_cols = ["274056", "344d5c", "6e382e", "866844", "344f46", "483850", "997a4b", "2a3542"]
     curio_idx = 0
     for side in (-1, 1):
@@ -314,11 +453,10 @@ def build_room_shell():
             wood.box_t((bx + sx, 3.1, bz), (0.055, 1.75, 0.26), "3d261a", 0.03)
         for sy in (1.42, 2.25, 3.08, 3.92, 4.78):
             wood.box_t((bx, sy, bz), (2.16, 0.05, 0.28), "492f20", 0.03)
-        for row_i, sy in enumerate((1.47, 2.30, 3.13, 3.97)):
-            for bay_i, bay in enumerate((-1.4, 0.0, 1.4)):
+        for sy in (1.47, 2.30, 3.13, 3.97):
+            for bay in (-1.4, 0.0, 1.4):
                 mode_roll = rng.random()
                 if mode_roll < 0.56:
-                    # Varied standing antique volumes with differing heights, thicknesses & gilt spine bands
                     cursor_x = bx + bay - 0.54
                     while cursor_x < bx + bay + 0.44:
                         bw = rng.uniform(0.028, 0.068)
@@ -331,13 +469,11 @@ def build_room_shell():
                         byaw = rng.uniform(-0.08, 0.08)
                         decor.box_t((cx_b, sy + bh * 0.5, bz + 0.02), (bw * 0.92, bh * 0.5, bd), bcol, 0.06, yaw=byaw)
                         if rng.random() < 0.45:
-                            # Delicate gilt horizontal band across book spine
                             brass.box_t((cx_b, sy + bh * 0.74, bz + 0.02 + bd), (bw * 0.88, 0.012, 0.006), "c29652", 0.02, yaw=byaw)
                         cursor_x += bw * 2.0 + rng.uniform(0.004, 0.018)
                 elif mode_roll < 0.72:
-                    # Horizontal stacked thread-bound Chinese slipcases (线装函套) with ivory title slips
                     stack_y = sy
-                    for s_i in range(rng.randint(3, 5)):
+                    for _ in range(rng.randint(3, 5)):
                         sh = rng.uniform(0.045, 0.068)
                         sw = rng.uniform(0.24, 0.34)
                         sd = rng.uniform(0.16, 0.20)
@@ -348,137 +484,139 @@ def build_room_shell():
                                     (0.07, sh * 0.32, 0.004), "dfd2b8", 0.02, yaw=syaw)
                         stack_y += sh
                 else:
-                    # 4 Distinct Curated Shelf Curiosities cycling cleanly (zero copy-paste repetition!)
                     kind = curio_idx % 4
                     curio_idx += 1
                     cx_c = bx + bay + rng.uniform(-0.08, 0.08)
                     if kind == 0:
-                        # 1. Celadon Meiping Vase (梅瓶: broad high shoulder, tapered base)
                         decor.lathe_t((cx_c, sy, bz + 0.02), [
                             (0.0, 0.085), (0.04, 0.095), (0.18, 0.125), (0.34, 0.175),
                             (0.43, 0.155), (0.48, 0.062), (0.53, 0.072), (0.55, 0.056)
                         ], 20, "7ba69a", smooth=True)
                     elif kind == 1:
-                        # 2. Yuhuchun Pear-Shaped Bottle (玉壶春瓶: low belly, slender flared neck)
                         decor.lathe_t((cx_c, sy, bz + 0.02), [
                             (0.0, 0.092), (0.04, 0.082), (0.15, 0.168), (0.26, 0.142),
                             (0.36, 0.068), (0.46, 0.058), (0.54, 0.096), (0.56, 0.084)
                         ], 20, rng.choice(["48687e", "9a7d52"]), smooth=True)
                     elif kind == 2:
-                        # 3. Miniature Brass Armillary Orb on Walnut Pedestal (浑天仪摆件)
                         wood.lathe_t((cx_c, sy, bz + 0.02), [(0.0, 0.12), (0.04, 0.11), (0.07, 0.05)], 18, "362016", smooth=True)
                         brass.rod_t((cx_c, sy + 0.06, bz + 0.02), (cx_c, sy + 0.28, bz + 0.02), 0.015, 0.012, "c49652", 8)
-                        orb_y = sy + 0.30
-                        brass.lathe_t((cx_c, orb_y - 0.05, bz + 0.02), [(0.0, 0.015), (0.05, 0.055), (0.10, 0.015)], 14, "d2a55e", smooth=True)
-                        for ring_a in range(12):
-                            a0 = TAU * ring_a / 12
-                            a1 = TAU * (ring_a + 1) / 12
-                            r_arm = 0.17
-                            brass.rod_t((cx_c + cos(a0) * r_arm, orb_y + sin(a0) * r_arm, bz + 0.02),
-                                        (cx_c + cos(a1) * r_arm, orb_y + sin(a1) * r_arm, bz + 0.02), 0.008, 0.008, "cfa25f", 6)
-                            brass.rod_t((cx_c + cos(a0) * r_arm * 0.84, orb_y, bz + 0.02 + sin(a0) * r_arm * 0.84),
-                                        (cx_c + cos(a1) * r_arm * 0.84, orb_y, bz + 0.02 + sin(a1) * r_arm * 0.84), 0.007, 0.007, "b98a4a", 6)
+                        brass.torus_t((cx_c, sy + 0.30, bz + 0.02), 0.16, 0.008, 28, 6, "cfa25f")
                     else:
-                        # 4. Carved Walnut Scroll Jar (画缸) with 2 protruding parchment scrolls
                         wood.lathe_t((cx_c, sy, bz + 0.02), [(0.0, 0.125), (0.04, 0.132), (0.32, 0.128), (0.34, 0.115)], 20, "42281b", smooth=True)
                         decor.rod_t((cx_c - 0.03, sy + 0.12, bz + 0.01), (cx_c - 0.09, sy + 0.54, bz + 0.04), 0.032, 0.030, "dfd2b8", 10)
                         decor.rod_t((cx_c + 0.04, sy + 0.14, bz + 0.03), (cx_c + 0.10, sy + 0.48, bz + 0.01), 0.028, 0.026, "345058", 10)
                         brass.rod_t((cx_c - 0.09, sy + 0.54, bz + 0.04), (cx_c - 0.095, sy + 0.56, bz + 0.042), 0.016, 0.016, "cfa25f", 8)
 
-    # Warm Brass Pendant Chandelier Lights hanging gracefully above the room (creating real warm bokeh!)
-    pendant_spots = [(-4.4, 4.35, 1.2), (-2.5, 4.55, -2.5), (2.5, 4.55, -2.5), (0.0, 4.65, 0.65), (4.4, 4.35, 1.2)]
+    # 4 Warm Pendant Chandeliers positioned cleanly outside the Skylight opening
+    pendant_spots = [(-3.8, 4.55, -2.0), (3.8, 4.55, -2.0), (-3.8, 4.55, 2.55), (3.8, 4.55, 2.55)]
     for px, py, pz in pendant_spots:
         brass.rod_t((px, 6.25, pz), (px, py + 0.22, pz), 0.015, 0.015, "b3884e", 6)
         brass.lathe_t((px, py + 0.12, pz), [(0, 0.24), (0.12, 0.14), (0.20, 0.06)], 16, "c99c58")
         glow.lathe_t((px, py - 0.05, pz), [(0, 0.05), (0.08, 0.10), (0.17, 0.07)], 12, "ffd994")
 
-    # Warm Wall Sconces flanking the twilight back window
+    # Warm Wall Sconces flanking the back window
     for sx in (-3.05, 3.05):
         brass.rod_t((sx, 3.35, -5.48), (sx, 3.35, -5.18), 0.025, 0.02, "c49658", 8)
         glow.lathe_t((sx, 3.12, -5.18), [(0, 0.06), (0.12, 0.11), (0.28, 0.09)], 12, "ffcf86")
 
 
 # =============================================================================
-# 2. EXHIBIT 1 — VINTAGE PHOTO SLIDE LIGHTBOX (Mini_PhotoBox, Left Alcove)
+# 2. SPLIT WALNUT COMPASS DESK (Left Wing + Right Wing Meeting at x = 0)
 # =============================================================================
-def build_photo_exhibit():
-    px, py, pz = -4.55, 1.05, 1.35
-    yaw = 0.42
-    root = make_empty("Mini_PhotoBox", (px, py, pz))
-    make_empty("Anchor_Mini_PhotoBox", (px, py + 0.95, pz))
+def build_split_compass_desk():
+    left_wing = make_empty("Desk_Left_Wing", (0, 0, 0))
+    right_wing = make_empty("Desk_Right_Wing", (0, 0, 0))
 
-    cab = Part("Photo_Cabinet_Wood", root, mat_wood, origin=w(px, py, pz))
-    brass = Part("Photo_Lightbox_Brass", root, mat_brass, origin=w(px, py, pz))
-    glass = Part("Photo_Lightbox_Glass", root, mat_lightbox, origin=w(px, py, pz))
-    cam = Part("Photo_Retro_Camera", root, mat_clay, origin=w(px, py, pz))
+    # Left wing slab (x in [-4.50, 0.0], z in [-1.15, +1.35]) & Right wing slab (x in [0.0, +4.50])
+    l_top = Part("Desk_Left_Top", left_wing, mat_desk_top)
+    l_frm = Part("Desk_Left_Frame", left_wing, mat_wood)
+    l_brs = Part("Desk_Left_Brass", left_wing, mat_brass)
+    l_top.box_t((-2.25, 1.005, 0.10), (2.25, 0.045, 1.25), "64422c", 0.01, uv_top=True, uv_repeat=(2.0, 1.1))
+    l_frm.box_t((-2.28, 0.89, 0.10), (2.12, 0.08, 1.12), "3b2419", 0.02)
+    l_brs.lathe_t((-0.02, 1.049, COMPASS_Z), [(0.0, 0.18), (0.003, 0.18)], 32, "cfa25f", 0.01, smooth=True)
+    l_brs.box_t((-0.14, 0.90, 1.23), (0.08, 0.02, 0.015), "d4a762", 0.01)
+    for lx in (-4.18, -1.96):
+        for lz in (-0.88, 1.18):
+            l_frm.box_t((lx, 0.46, lz), (0.075, 0.46, 0.075), "321e15", 0.02)
+            l_brs.box_t((lx, 0.065, lz), (0.085, 0.065, 0.085), "b3884c", 0.02)
+
+    r_top = Part("Desk_Right_Top", right_wing, mat_desk_top)
+    r_frm = Part("Desk_Right_Frame", right_wing, mat_wood)
+    r_brs = Part("Desk_Right_Brass", right_wing, mat_brass)
+    r_top.box_t((+2.25, 1.005, 0.10), (2.25, 0.045, 1.25), "64422c", 0.01, uv_top=True, uv_repeat=(2.0, 1.1))
+    r_frm.box_t((+2.28, 0.89, 0.10), (2.12, 0.08, 1.12), "3b2419", 0.02)
+    r_brs.lathe_t((+0.02, 1.049, COMPASS_Z), [(0.0, 0.18), (0.003, 0.18)], 32, "cfa25f", 0.01, smooth=True)
+    r_brs.box_t((+0.14, 0.90, 1.23), (0.08, 0.02, 0.015), "d4a762", 0.01)
+    for lx in (1.96, 4.18):
+        for lz in (-0.88, 1.18):
+            r_frm.box_t((lx, 0.46, lz), (0.075, 0.46, 0.075), "321e15", 0.02)
+            r_brs.box_t((lx, 0.065, lz), (0.085, 0.065, 0.085), "b3884c", 0.02)
+
+    # -------------------------------------------------------------------------
+    # EXHIBIT 1 (Left Wing): Sculpted Film Slide Lightbox + TLR Camera (VIS-12)
+    # -------------------------------------------------------------------------
+    px, py, pz = -3.30, 1.05, 0.28
+    yaw = 0.20
+    photo_root = make_empty("Mini_PhotoBox", (px, py, pz), left_wing)
+    make_empty("Anchor_Mini_PhotoBox", (px, py + 0.90, pz), left_wing)
+
+    cab = Part("Photo_Cabinet_Wood", photo_root, mat_wood, origin=w(px, py, pz))
+    brass = Part("Photo_Lightbox_Brass", photo_root, mat_brass, origin=w(px, py, pz))
+    glass = Part("Photo_Lightbox_Glass", photo_root, mat_lightbox, origin=w(px, py, pz))
+    cam = Part("Photo_Retro_Camera", photo_root, mat_clay, origin=w(px, py, pz))
 
     ca, sa = cos(yaw), sin(yaw)
 
     def pt(dx, dy, dz):
         return (px + dx * ca - dz * sa, py + dy, pz + dx * sa + dz * ca)
 
-    # Sculpted walnut cabinet pedestal (y = 0 .. 1.05)
-    cab.box_t((px, 0.50, pz), (1.12, 0.50, 0.72), "3b2419", 0.02, yaw=yaw)
-    cab.box_t((px, 1.02, pz), (1.18, 0.04, 0.78), "4f3121", 0.02, yaw=yaw)
-    brass.box_t(pt(0.0, -0.35, 0.73), (0.16, 0.035, 0.02), "cfa15e", yaw=yaw)
+    # Beveled plinth foot & sculpted walnut lightbox console (zero boxy slabs!)
+    cab.box_t(pt(-0.14, 0.02, -0.02), (0.68, 0.02, 0.50), "362016", 0.02, yaw=yaw)
+    cab.box_t(pt(-0.14, 0.13, -0.02), (0.64, 0.095, 0.46), "482d1e", 0.02, yaw=yaw)
+    cab.box_t(pt(-0.14, 0.23, -0.02), (0.67, 0.02, 0.49), "583825", 0.02, yaw=yaw)
+    brass.box_t(pt(-0.14, 0.255, -0.02), (0.68, 0.012, 0.50), "d4a762", 0.02, yaw=yaw)
+    for cx_b in (-0.79, 0.51):
+        for cz_b in (-0.49, 0.45):
+            brass.box_t(pt(cx_b, 0.14, cz_b), (0.022, 0.125, 0.022), "c49654", 0.01, yaw=yaw)
+    brass.box_t(pt(-0.14, 0.13, 0.46), (0.14, 0.018, 0.016), "d4a762", yaw=yaw)
+    glass.quad_top_t(pt(-0.14, 0.270, -0.02), 0.58, 0.39, "ffe4b0", yaw=yaw)
 
-    # Sloped Vintage Film Slide Viewer Lightbox sitting on cabinet
-    cab.box_t(pt(-0.18, 0.18, -0.05), (0.68, 0.16, 0.48), "482d1e", 0.02, yaw=yaw)
-    brass.box_t(pt(-0.18, 0.35, -0.05), (0.69, 0.02, 0.49), "d4a762", 0.02, yaw=yaw)
-    glass.quad_top_t(pt(-0.18, 0.375, -0.05), 0.60, 0.40, "ffe4b0", yaw=yaw)
-
-    # Animated Pull-Out Slide Tray (separate node so it glides forward on focus!)
-    tray_root = make_empty("Photo_Slide_Tray", pt(-0.18, 0.38, -0.05), root)
-    tray_w = Part("Photo_Slide_Tray_Frame", tray_root, mat_wood, origin=w(*pt(-0.18, 0.38, -0.05)))
-    tray_w.box_t(pt(-0.18, 0.39, -0.05), (0.58, 0.015, 0.36), "2d1c14", 0.02, yaw=yaw)
-    # 3 mounted glowing 35mm photography slide frames with upright UVs (PhotoThumbMat_0..2)
+    # Pull-out Slide Tray + 3 Framed 35mm Slides
+    tray_root = make_empty("Photo_Slide_Tray", pt(-0.14, 0.275, -0.02), photo_root)
+    tray_w = Part("Photo_Slide_Tray_Frame", tray_root, mat_wood, origin=w(*pt(-0.14, 0.275, -0.02)))
+    tray_w.box_t(pt(-0.14, 0.285, -0.02), (0.56, 0.012, 0.35), "2d1c14", 0.02, yaw=yaw)
     for i in range(3):
-        sx = -0.54 + i * 0.36
-        # Dark wooden slide mount frame + vivid upright photographic slide resting proudly on top!
-        tray_w.box_t(pt(sx, 0.405, -0.05), (0.165, 0.012, 0.235), "1d1512", 0.01, yaw=yaw)
-        sl = Part(f"Photo_Slide_Card_{i}", tray_root, mat_photo_thumb[i], origin=w(*pt(-0.18, 0.38, -0.05)))
-        sl.quad_top_t(pt(sx, 0.422, -0.05), 0.145, 0.215, "ffffff", yaw=yaw)
+        sx = -0.49 + i * 0.35
+        tray_w.box_t(pt(sx, 0.298, -0.02), (0.155, 0.010, 0.22), "1d1512", 0.01, yaw=yaw)
+        sl = Part(f"Photo_Slide_Card_{i}", tray_root, mat_photo_thumb[i], origin=w(*pt(-0.14, 0.275, -0.02)))
+        sl.quad_top_t(pt(sx, 0.312, -0.02), 0.138, 0.202, "ffffff", yaw=yaw)
 
-    # Vintage Twin-Lens Reflex (TLR) Camera resting beside lightbox
-    cx, cy, cz = pt(0.76, 0.22, 0.12)
-    cam.box_t((cx, cy, cz), (0.16, 0.20, 0.16), "1f232b", 0.02, yaw=yaw - 0.3)
-    brass.box_t((cx, cy + 0.21, cz), (0.165, 0.025, 0.165), "cfa15e", 0.02, yaw=yaw - 0.3)
-    brass.lathe_t((cx + 0.04, cy + 0.04, cz + 0.15), [(0, 0.075), (0.06, 0.075)], 16, "d6a964")
-    brass.lathe_t((cx + 0.04, cy - 0.08, cz + 0.15), [(0, 0.075), (0.06, 0.075)], 16, "d6a964")
+    # Sculpted Twin-Lens Reflex (TLR) Camera resting beside lightbox
+    cx, cy, cz = pt(0.76, 0.16, 0.12)
+    cam.box_t((cx, cy - 0.14, cz), (0.17, 0.02, 0.17), "2c1c13", 0.02, yaw=yaw - 0.26)
+    cam.box_t((cx, cy, cz), (0.15, 0.16, 0.15), "1d222a", 0.02, yaw=yaw - 0.26)
+    brass.box_t((cx, cy + 0.17, cz), (0.158, 0.024, 0.158), "cfa15e", 0.02, yaw=yaw - 0.26)
+    brass.lathe_t((cx + 0.03, cy + 0.05, cz + 0.15), [(0, 0.068), (0.055, 0.068)], 18, "d6a964")
+    brass.lathe_t((cx + 0.03, cy - 0.06, cz + 0.15), [(0, 0.068), (0.055, 0.068)], 18, "d6a964")
 
+    # -------------------------------------------------------------------------
+    # EXHIBIT 2 (Left-Center Wing): 《墨盐》Open Poem Spread, Inkstone & Seal
+    # -------------------------------------------------------------------------
+    dx, dy, dz = -1.35, 1.05, 0.08
+    moyan_root = make_empty("Mini_MoyanDesk", (dx, dy, dz), left_wing)
+    make_empty("Anchor_Mini_MoyanDesk", (dx, dy + 0.85, dz), left_wing)
 
-# =============================================================================
-# 3. EXHIBIT 2 — 《墨盐》STUDY DESK & ANIMATED SEAL (Mini_MoyanDesk, Back-Left)
-# =============================================================================
-def build_moyan_exhibit():
-    dx, dy, dz = -2.55, 1.05, -2.55
-    root = make_empty("Mini_MoyanDesk", (dx, dy, dz))
-    make_empty("Anchor_Mini_MoyanDesk", (dx, dy + 0.85, dz))
-
-    top = Part("Moyan_Desk_Top", root, mat_desk_top, origin=w(dx, dy, dz))
-    frame = Part("Moyan_Desk_Frame", root, mat_wood, origin=w(dx, dy, dz))
-    brass = Part("Moyan_Desk_Brass", root, mat_brass, origin=w(dx, dy, dz))
-
-    # Walnut desk (width 3.6m, depth 1.85m, top at y = 1.05)
-    top.box_t((dx, dy - 0.04, dz), (1.82, 0.045, 0.92), "64422c", 0.01, uv_top=True)
-    frame.box_t((dx, dy - 0.16, dz), (1.70, 0.09, 0.82), "3b2419", 0.02)
-    for lx in (dx - 1.58, dx + 1.58):
-        for lz in (dz - 0.74, dz + 0.74):
-            frame.box_t((lx, 0.48, lz), (0.08, 0.48, 0.08), "321e15", 0.02)
-            brass.box_t((lx, 0.08, lz), (0.088, 0.08, 0.088), "b3884c", 0.02)
-
-    # Curved-page Open Book_Moyan
-    bx, by, bz = dx - 0.05, dy + 0.006, dz + 0.04
-    book_root = make_empty("Book_Moyan", (bx, by, bz), root)
-    make_empty("Anchor_Book_Moyan", (bx, by + 0.42, bz))
+    bx, by, bz = dx, dy + 0.005, dz + 0.04
+    book_root = make_empty("Book_Moyan", (bx, by, bz), moyan_root)
+    make_empty("Anchor_Book_Moyan", (bx, by + 0.42, bz), left_wing)
     cover = Part("Book_Moyan_Cover", book_root, mat_clay, origin=w(bx, by, bz))
     pages = Part("Book_Moyan_Spread", book_root, mat_book_spread, origin=w(bx, by, bz))
 
-    cover.box_t((bx, by + 0.014, bz), (0.76, 0.014, 0.54), "273b54", 0.02)
-    cover.box_t((bx, by + 0.034, bz), (0.73, 0.020, 0.50), "dfd2b8", 0.02)
-    cover.box_t((bx + 0.02, by + 0.018, bz + 0.60), (0.022, 0.005, 0.11), "a83329", 0.02)
+    cover.box_t((bx, by + 0.014, bz), (0.68, 0.014, 0.48), "273b54", 0.02)
+    cover.box_t((bx, by + 0.032, bz), (0.65, 0.018, 0.45), "dfd2b8", 0.02)
+    cover.box_t((bx + 0.02, by + 0.017, bz + 0.53), (0.020, 0.005, 0.10), "a83329", 0.02)
 
-    bw, bd = 1.42, 0.98
+    bw, bd = 1.26, 0.88
     cols = 16
     pts = []
     for iz in (0, 1):
@@ -487,9 +625,9 @@ def build_moyan_exhibit():
             u = ix / cols
             tx = bx + (u - 0.5) * bw
             half_u = (u * 2.0) if u <= 0.5 else ((u - 0.5) * 2.0)
-            arch = 0.052 * sin(half_u * pi)
-            dip = 0.018 * (1.0 - min(1.0, abs(u - 0.5) * 14.0))
-            pts.append(w(tx, by + 0.058 + arch - dip, tz))
+            arch = 0.046 * sin(half_u * pi)
+            dip = 0.016 * (1.0 - min(1.0, abs(u - 0.5) * 14.0))
+            pts.append(w(tx, by + 0.054 + arch - dip, tz))
     faces, fuvs = [], []
     for ix in range(cols):
         u0, u1 = ix / cols, (ix + 1) / cols
@@ -498,25 +636,24 @@ def build_moyan_exhibit():
         fuvs.append([(u0, 0.0), (u1, 0.0), (u1, 1.0), (u0, 1.0)])
     pages.mesh(pts, faces, "ffffff", 0.0, face_uvs=fuvs, smooth=True)
 
-    # Inkstone & Brush cleanly to left of Book_Moyan
-    ix, iz = dx - 1.24, dz - 0.18
-    stone = Part("Study_Inkstone_Body", root, mat_ink_stone, origin=w(dx, dy, dz))
-    pool = Part("Study_Inkstone_Pool", root, mat_ink_pool, origin=w(dx, dy, dz))
-    brush = Part("Study_Brush_Set", root, mat_clay, origin=w(dx, dy, dz))
-    stone.box_t((ix, dy + 0.032, iz), (0.26, 0.032, 0.19), "242b34", 0.02)
-    pool.lathe_t((ix - 0.03, dy + 0.062, iz), [(0, 0.13), (0.008, 0.13)], 20, "0c1015")
-    brush.box_t((dx - 1.14, dy + 0.022, dz + 0.24), (0.045, 0.022, 0.18), "523525", 0.02)
-    brush.rod_t((dx - 1.62, dy + 0.072, dz + 0.25), (dx - 0.92, dy + 0.082, dz + 0.22), 0.016, 0.012, "c2a06c", 8)
-    brush.rod_t((dx - 0.92, dy + 0.082, dz + 0.22), (dx - 0.78, dy + 0.085, dz + 0.21), 0.013, 0.003, "1a1a1e", 8)
+    # Inkstone & Brush left of Book_Moyan
+    ix, iz = dx - 0.88, dz - 0.08
+    stone = Part("Study_Inkstone_Body", moyan_root, mat_ink_stone, origin=w(dx, dy, dz))
+    pool = Part("Study_Inkstone_Pool", moyan_root, mat_ink_pool, origin=w(dx, dy, dz))
+    brush = Part("Study_Brush_Set", moyan_root, mat_clay, origin=w(dx, dy, dz))
+    stone.box_t((ix, dy + 0.028, iz), (0.20, 0.028, 0.16), "242b34", 0.02)
+    pool.lathe_t((ix - 0.02, dy + 0.054, iz), [(0, 0.10), (0.007, 0.10)], 20, "0c1015")
+    brush.box_t((dx - 0.82, dy + 0.020, dz + 0.24), (0.04, 0.020, 0.15), "523525", 0.02)
+    brush.rod_t((dx - 1.14, dy + 0.064, dz + 0.24), (dx - 0.62, dy + 0.072, dz + 0.21), 0.014, 0.011, "c2a06c", 8)
+    brush.rod_t((dx - 0.62, dy + 0.072, dz + 0.21), (dx - 0.50, dy + 0.075, dz + 0.20), 0.012, 0.003, "1a1a1e", 8)
 
-    # Animated Sculpted Shoushan Stone Seal with Ruyi-Cloud Finial (separate node for lift-and-stamp animation!)
-    sx, sz = dx + 0.96, dz + 0.34
-    seal_root = make_empty("ZhuSha_Seal_Block", (sx, dy, sz), root)
-    make_empty("Anchor_ZhuSha_Seal_Block", (sx, dy + 0.38, sz))
+    # Sculpted Shoushan Stone Seal (positioned closely at dx + 0.86 so always inside left-center focus view!)
+    sx, sz = dx + 0.86, dz + 0.28
+    seal_root = make_empty("ZhuSha_Seal_Block", (sx, dy, sz), moyan_root)
+    make_empty("Anchor_ZhuSha_Seal_Block", (sx, dy + 0.36, sz), left_wing)
     seal = Part("Seal_Carved_Body", seal_root, mat_seal_stone, origin=w(sx, dy, sz))
     seal_b = Part("Seal_Brass_Collar", seal_root, mat_brass, origin=w(sx, dy, sz))
 
-    # Chamfered octagonal-square Shoushan stone pillar shaft (beveled edges, mottled oxblood-cinnabar patina)
     def add_chamfered_pillar(part, cx, y0, y1, half_w, cham, col):
         ring_xy = [
             (-half_w + cham, +half_w), (+half_w - cham, +half_w),
@@ -531,145 +668,129 @@ def build_moyan_exhibit():
             faces.append((i, k, k + 8, i + 8))
         part.mesh(pts, faces, col, 0.04, smooth=False)
 
-    add_chamfered_pillar(seal, sx, dy + 0.00, dy + 0.016, 0.076, 0.014, "681e17")
-    add_chamfered_pillar(seal, sx, dy + 0.016, dy + 0.168, 0.072, 0.015, "842920")
-    add_chamfered_pillar(seal, sx, dy + 0.168, dy + 0.186, 0.065, 0.014, "6e2119")  # stepped carved waist (束腰)
-    add_chamfered_pillar(seal_b, sx, dy + 0.186, dy + 0.198, 0.074, 0.015, "c49854")  # delicate brass inlay collar
-    add_chamfered_pillar(seal, sx, dy + 0.198, dy + 0.214, 0.068, 0.014, "8e3024")  # upper finial plinth
-    # Sculpted Ruyi-Cloud Arched Finial (如意云头印钮): twin curved haunches + rounded cloud crest
-    seal.rod_t((sx - 0.032, dy + 0.212, sz), (sx - 0.022, dy + 0.268, sz), 0.020, 0.015, "943326", 12, smooth=True)
-    seal.rod_t((sx + 0.032, dy + 0.212, sz), (sx + 0.022, dy + 0.268, sz), 0.020, 0.015, "943326", 12, smooth=True)
-    seal.rod_t((sx - 0.026, dy + 0.264, sz), (sx + 0.026, dy + 0.264, sz), 0.016, 0.016, "9c382a", 12, smooth=True)
-    seal.lathe_t((sx, dy + 0.254, sz), [
-        (0.0, 0.018), (0.016, 0.034), (0.034, 0.038), (0.048, 0.026), (0.056, 0.008)
+    add_chamfered_pillar(seal, sx, dy + 0.00, dy + 0.015, 0.070, 0.013, "681e17")
+    add_chamfered_pillar(seal, sx, dy + 0.015, dy + 0.155, 0.066, 0.014, "842920")
+    add_chamfered_pillar(seal, sx, dy + 0.155, dy + 0.172, 0.060, 0.013, "6e2119")
+    add_chamfered_pillar(seal_b, sx, dy + 0.172, dy + 0.184, 0.068, 0.014, "c49854")
+    add_chamfered_pillar(seal, sx, dy + 0.184, dy + 0.200, 0.062, 0.013, "8e3024")
+    seal.rod_t((sx - 0.028, dy + 0.198, sz), (sx - 0.020, dy + 0.250, sz), 0.018, 0.014, "943326", 12, smooth=True)
+    seal.rod_t((sx + 0.028, dy + 0.198, sz), (sx + 0.020, dy + 0.250, sz), 0.018, 0.014, "943326", 12, smooth=True)
+    seal.rod_t((sx - 0.022, dy + 0.246, sz), (sx + 0.022, dy + 0.246, sz), 0.014, 0.014, "9c382a", 12, smooth=True)
+    seal.lathe_t((sx, dy + 0.238, sz), [
+        (0.0, 0.016), (0.015, 0.032), (0.032, 0.036), (0.044, 0.024), (0.052, 0.007)
     ], 20, "a03a2c", 0.03, smooth=True)
 
-    # Companion Celadon Porcelain Cinnabar Seal-Paste Box (印泥盒) beside the seal + Celadon Teacup
-    cup = Part("Study_Celadon_Cup", root, mat_celadon, origin=w(dx, dy, dz))
-    paste = Part("Study_Seal_Paste_Rim", root, mat_seal_stone, origin=w(dx, dy, dz))
-    tea = Part("Study_Tea_Surface", root, mat_tea, origin=w(dx, dy, dz))
-    px_box, pz_box = dx + 1.20, dz + 0.36
+    # Companion Celadon Seal-Paste Box + Teacup
+    cup = Part("Study_Celadon_Cup", moyan_root, mat_celadon, origin=w(dx, dy, dz))
+    paste = Part("Study_Seal_Paste_Rim", moyan_root, mat_seal_stone, origin=w(dx, dy, dz))
+    tea = Part("Study_Tea_Surface", moyan_root, mat_tea, origin=w(dx, dy, dz))
+    px_box, pz_box = dx + 1.04, dz + 0.30
     cup.lathe_t((px_box, dy, pz_box), [
-        (0.0, 0.072), (0.015, 0.095), (0.045, 0.102), (0.062, 0.092), (0.076, 0.065), (0.082, 0.018)
+        (0.0, 0.068), (0.014, 0.088), (0.042, 0.095), (0.058, 0.086), (0.072, 0.060), (0.078, 0.016)
     ], 24, "94b8ac", 0.02, smooth=True)
-    paste.lathe_t((px_box, dy + 0.038, pz_box), [(0.0, 0.103), (0.009, 0.103)], 24, "8f2920", 0.01, smooth=True)
-    tx, tz = dx + 0.98, dz - 0.34
-    cup.lathe_t((tx, dy, tz), [(0, 0.13), (0.02, 0.19), (0.038, 0.20)], 22, "90b5a8")
-    cup.lathe_t((tx, dy + 0.025, tz), [(0, 0.085), (0.06, 0.13), (0.16, 0.175)], 22, "a4c6ba")
-    tea.lathe_t((tx, dy + 0.145, tz), [(0, 0.145), (0.006, 0.145)], 18, "8f6c2e")
+    paste.lathe_t((px_box, dy + 0.036, pz_box), [(0.0, 0.096), (0.008, 0.096)], 24, "8f2920", 0.01, smooth=True)
+    tx, tz = dx + 0.88, dz - 0.36
+    cup.lathe_t((tx, dy, tz), [(0, 0.11), (0.02, 0.16), (0.034, 0.17)], 22, "90b5a8")
+    cup.lathe_t((tx, dy + 0.022, tz), [(0, 0.075), (0.055, 0.115), (0.14, 0.155)], 22, "a4c6ba")
+    tea.lathe_t((tx, dy + 0.125, tz), [(0, 0.128), (0.005, 0.128)], 18, "8f6c2e")
 
-    # Warm Silk Scholar's Desk Lamp on back-left corner
-    lx, lz = dx - 1.45, dz - 0.56
-    ls = Part("Moyan_Lamp_Shade", root, mat_lamp_glow, origin=w(dx, dy, dz))
-    brass.lathe_t((lx, dy, lz), [(0, 0.19), (0.03, 0.18), (0.08, 0.06), (0.64, 0.028)], 18, "c29654")
-    ls.lathe_t((lx, dy + 0.58, lz), [(0, 0.26), (0.30, 0.18)], 18, "ffe2aa")
+    # Warm Silk Scholar's Desk Lamp on back-left edge of Book_Moyan
+    lx, lz = dx - 0.88, dz - 0.58
+    l_br = Part("Moyan_Lamp_Brass", moyan_root, mat_brass, origin=w(dx, dy, dz))
+    l_sh = Part("Moyan_Lamp_Shade", moyan_root, mat_lamp_glow, origin=w(dx, dy, dz))
+    l_br.lathe_t((lx, dy, lz), [(0, 0.17), (0.028, 0.16), (0.07, 0.055), (0.60, 0.025)], 18, "c29654")
+    l_sh.lathe_t((lx, dy + 0.54, lz), [(0, 0.24), (0.28, 0.16)], 18, "ffe2aa")
 
+    # -------------------------------------------------------------------------
+    # EXHIBIT 3 (Right Wing): Hinged Herbarium Vitrine, 3 Blueprints & Emerald Lamp
+    # -------------------------------------------------------------------------
+    rx, ry, rz = 1.95, 1.05, 0.08
+    lab_root = make_empty("Mini_LabBench", (rx, ry, rz), right_wing)
+    make_empty("Anchor_Mini_LabBench", (rx, ry + 0.90, rz), right_wing)
 
-# =============================================================================
-# 4. EXHIBIT 3 — HINGED HERBARIUM VITRINE & LAB BENCH (Mini_LabBench, Back-Right)
-# =============================================================================
-def build_lab_exhibit():
-    dx, dy, dz = 2.55, 1.05, -2.55
-    root = make_empty("Mini_LabBench", (dx, dy, dz))
-    make_empty("Anchor_Mini_LabBench", (dx, dy + 0.85, dz))
-
-    top = Part("Lab_Desk_Top", root, mat_desk_top, origin=w(dx, dy, dz))
-    frame = Part("Lab_Desk_Frame", root, mat_wood, origin=w(dx, dy, dz))
-    brass = Part("Lab_Desk_Brass", root, mat_brass, origin=w(dx, dy, dz))
-
-    top.box_t((dx, dy - 0.04, dz), (1.82, 0.045, 0.92), "64422c", 0.01, uv_top=True)
-    frame.box_t((dx, dy - 0.16, dz), (1.70, 0.09, 0.82), "3b2419", 0.02)
-    for lx in (dx - 1.58, dx + 1.58):
-        for lz in (dz - 0.74, dz + 0.74):
-            frame.box_t((lx, 0.48, lz), (0.08, 0.48, 0.08), "321e15", 0.02)
-            brass.box_t((lx, 0.08, lz), (0.088, 0.08, 0.088), "b3884c", 0.02)
-
-    # Herbarium Vitrine Base + Separately Hinged Glass Lid (pivots open 42 deg around back edge!)
-    hx, hy, hz = dx - 0.15, dy + 0.005, dz - 0.18
-    herb_root = make_empty("Herbarium_Specimen_Box", (hx, hy, hz), root)
-    make_empty("Anchor_Herbarium_Specimen_Box", (hx, hy + 0.46, hz))
+    hx, hy, hz = rx - 0.24, ry + 0.005, rz - 0.26
+    herb_root = make_empty("Herbarium_Specimen_Box", (hx, hy, hz), lab_root)
+    make_empty("Anchor_Herbarium_Specimen_Box", (hx, hy + 0.44, hz), right_wing)
     hbox = Part("Herbarium_Case_Base", herb_root, mat_wood, origin=w(hx, hy, hz))
     hbr = Part("Herbarium_Case_Brass", herb_root, mat_brass, origin=w(hx, hy, hz))
 
-    hbox.box_t((hx, hy + 0.045, hz), (0.64, 0.045, 0.40), "4c3020", 0.02)
-    hbox.box_t((hx, hy + 0.092, hz), (0.58, 0.010, 0.35), "172523", 0.02)
-    hbr.box_t((hx, hy + 0.045, hz + 0.41), (0.09, 0.018, 0.016), "d6a964", 0.02)
-    for sx in (-0.62, 0.62):
-        for sz in (-0.38, 0.38):
-            hbr.box_t((hx + sx, hy + 0.05, hz + sz), (0.038, 0.052, 0.038), "c89b59", 0.02)
+    hbox.box_t((hx, hy + 0.042, hz), (0.60, 0.042, 0.36), "4c3020", 0.02)
+    hbox.box_t((hx, hy + 0.086, hz), (0.54, 0.010, 0.32), "172523", 0.02)
+    hbr.box_t((hx, hy + 0.042, hz + 0.37), (0.09, 0.016, 0.015), "d6a964", 0.02)
+    for sx_c in (-0.58, 0.58):
+        for sz_c in (-0.34, 0.34):
+            hbr.box_t((hx + sx_c, hy + 0.046, hz + sz_c), (0.036, 0.048, 0.036), "c89b59", 0.02)
 
-    # Hinged Glass Lid pivoted cleanly at back top rim (hz - 0.37, hy + 0.095)
-    hinge_pos = (hx, hy + 0.095, hz - 0.37)
+    hinge_pos = (hx, hy + 0.088, hz - 0.33)
     lid_root = make_empty("Herbarium_Glass_Lid", hinge_pos, herb_root)
     lid_br = Part("Herbarium_Lid_Brass", lid_root, mat_brass, origin=w(*hinge_pos))
     lid_gl = Part("Herbarium_Lid_Glass", lid_root, mat_glass, origin=w(*hinge_pos))
-    # Brass rim framing glass lid (extends forward from hz-0.37 to hz+0.37, height 0.18)
-    for sx in (-0.60, 0.60):
-        lid_br.rod_t((hx + sx, hy + 0.095, hz - 0.37), (hx + sx, hy + 0.275, hz - 0.37), 0.012, 0.012, "d4a762", 6)
-        lid_br.rod_t((hx + sx, hy + 0.095, hz + 0.37), (hx + sx, hy + 0.275, hz + 0.37), 0.012, 0.012, "d4a762", 6)
-    lid_br.box_t((hx, hy + 0.275, hz + 0.37), (0.61, 0.012, 0.012), "d4a762", 0.02)
-    lid_br.box_t((hx, hy + 0.275, hz - 0.37), (0.61, 0.012, 0.012), "d4a762", 0.02)
-    lid_br.box_t((hx - 0.60, hy + 0.275, hz), (0.012, 0.012, 0.37), "d4a762", 0.02)
-    lid_br.box_t((hx + 0.60, hy + 0.275, hz), (0.012, 0.012, 0.37), "d4a762", 0.02)
-    lid_gl.box_t((hx, hy + 0.185, hz), (0.59, 0.088, 0.36), "cff6ef", 0.0)
+    for sx_l in (-0.56, 0.56):
+        lid_br.rod_t((hx + sx_l, hy + 0.088, hz - 0.33), (hx + sx_l, hy + 0.258, hz - 0.33), 0.011, 0.011, "d4a762", 6)
+        lid_br.rod_t((hx + sx_l, hy + 0.088, hz + 0.33), (hx + sx_l, hy + 0.258, hz + 0.33), 0.011, 0.011, "d4a762", 6)
+    lid_br.box_t((hx, hy + 0.258, hz + 0.33), (0.57, 0.011, 0.011), "d4a762", 0.02)
+    lid_br.box_t((hx, hy + 0.258, hz - 0.33), (0.57, 0.011, 0.011), "d4a762", 0.02)
+    lid_br.box_t((hx - 0.56, hy + 0.258, hz), (0.011, 0.011, 0.33), "d4a762", 0.02)
+    lid_br.box_t((hx + 0.56, hy + 0.258, hz), (0.011, 0.011, 0.33), "d4a762", 0.02)
+    lid_gl.box_t((hx, hy + 0.175, hz), (0.55, 0.082, 0.32), "cff6ef", 0.0)
 
-    # 4 Botanical Specimen Slides (separate meshes so active slide gently levitates!)
     for i in range(4):
-        sx = hx - 0.42 + i * 0.28
-        sl = Part(f"Herbarium_Slide_{i}", herb_root, mat_slide[i], origin=w(sx, hy + 0.105, hz))
-        sl.quad_top_t((sx, hy + 0.108, hz), 0.12, 0.28, "ffffff")
+        sx_s = hx - 0.39 + i * 0.26
+        sl = Part(f"Herbarium_Slide_{i}", herb_root, mat_slide[i], origin=w(sx_s, hy + 0.098, hz))
+        sl.quad_top_t((sx_s, hy + 0.102, hz), 0.11, 0.25, "ffffff")
 
-    # Articulated Antique Emerald Banker's Lamp on back-right corner
-    lx, lz = dx + 1.08, dz - 0.48
-    lamp_root = make_empty("Lab_Desk_Lamp", (lx, dy, lz), root)
-    lb = Part("Lab_Lamp_Brass", lamp_root, mat_brass, origin=w(lx, dy, lz))
-    lsh = Part("Lab_Lamp_EmeraldShade", lamp_root, mat_emerald, origin=w(lx, dy, lz))
-    lbu = Part("Lab_Lamp_Bulb", lamp_root, mat_lamp_glow, origin=w(lx, dy, lz))
-    lb.lathe_t((lx, dy, lz), [(0, 0.24), (0.03, 0.22), (0.08, 0.11), (0.14, 0.05)], 22, "c89c5c")
-    lb.rod_t((lx, dy + 0.12, lz), (lx + 0.06, dy + 0.64, lz - 0.06), 0.028, 0.022, "cfa25f", 10)
-    lb.rod_t((lx + 0.06, dy + 0.65, lz - 0.06), (lx - 0.12, dy + 0.94, lz + 0.08), 0.022, 0.018, "cfa25f", 10)
-    sh_c = (lx - 0.15, dy + 0.80, lz + 0.12)
-    lsh.lathe_t(sh_c, [(0.0, 0.36), (0.05, 0.34), (0.13, 0.26), (0.20, 0.12), (0.22, 0.04)], 26, "32a282")
-    lbu.lathe_t((sh_c[0], sh_c[1] + 0.04, sh_c[2]), [(0, 0.055), (0.05, 0.075), (0.09, 0.04)], 12, "fff0c4")
-
-    # 3 Framed Cyanotype Blueprint Plates in front of the specimen box
+    # 3 Framed Cyanotype Blueprints neatly aligned inside left-center of Lab focus view
     plate_specs = [
-        (0, dx - 1.05, dz + 0.48, "rongrong"),
-        (1, dx - 0.08, dz + 0.52, "machine-herbarium"),
-        (2, dx + 0.88, dz + 0.46, "memory-map"),
+        (0, rx - 1.02, rz + 0.42, "rongrong"),
+        (1, rx - 0.24, rz + 0.44, "machine-herbarium"),
+        (2, rx + 0.54, rz + 0.42, "memory-map"),
     ]
     for idx, px_p, pz_p, slug in plate_specs:
-        pr = make_empty(f"Lab_Plate_{idx}", (px_p, dy + 0.005, pz_p), root, props={"labProjectId": slug})
-        pf = Part(f"Lab_Plate_Frame_{idx}", pr, mat_wood, origin=w(px_p, dy + 0.005, pz_p))
-        pc = Part(f"Lab_Plate_Card_{idx}", pr, mat_bp[idx], origin=w(px_p, dy + 0.005, pz_p))
-        pf.box_t((px_p, dy + 0.022, pz_p), (0.34, 0.022, 0.24), "4e3222", 0.02)
-        pc.quad_top_t((px_p, dy + 0.046, pz_p), 0.30, 0.20, "ffffff")
+        pr = make_empty(f"Lab_Plate_{idx}", (px_p, ry + 0.005, pz_p), lab_root, props={"labProjectId": slug})
+        pf = Part(f"Lab_Plate_Frame_{idx}", pr, mat_wood, origin=w(px_p, ry + 0.005, pz_p))
+        pc = Part(f"Lab_Plate_Card_{idx}", pr, mat_bp[idx], origin=w(px_p, ry + 0.005, pz_p))
+        pf.box_t((px_p, ry + 0.020, pz_p), (0.31, 0.020, 0.22), "4e3222", 0.02)
+        pc.quad_top_t((px_p, ry + 0.042, pz_p), 0.275, 0.185, "ffffff")
 
-    # Brass loupe & 3 glowing apothecary vials
-    vials_g = Part("Lab_Vials_Glass", root, mat_glass, origin=w(dx, dy, dz))
-    vials_c = Part("Lab_Vials_Glow", root, mat_jade_glow, origin=w(dx, dy, dz))
-    for vx, vz, vh in ((dx + 1.38, dz + 0.02, 0.22), (dx + 1.52, dz + 0.12, 0.18), (dx + 1.42, dz + 0.22, 0.15)):
-        vials_g.lathe_t((vx, dy, vz), [(0, 0.04), (vh, 0.04), (vh + 0.03, 0.026)], 14, "cff6ef", 0.0)
-        vials_c.lathe_t((vx, dy + 0.015, vz), [(0, 0.032), (vh * 0.56, 0.032)], 12, "5ee8cb")
+    # Articulated Emerald Banker's Lamp + Glowing Vials + Brass Desk Compass on Far Right
+    lx_l, lz_l = rx + 0.92, rz - 0.48
+    lamp_root = make_empty("Lab_Desk_Lamp", (lx_l, ry, lz_l), lab_root)
+    lb = Part("Lab_Lamp_Brass", lamp_root, mat_brass, origin=w(lx_l, ry, lz_l))
+    lsh = Part("Lab_Lamp_EmeraldShade", lamp_root, mat_emerald, origin=w(lx_l, ry, lz_l))
+    lbu = Part("Lab_Lamp_Bulb", lamp_root, mat_lamp_glow, origin=w(lx_l, ry, lz_l))
+    lb.lathe_t((lx_l, ry, lz_l), [(0, 0.21), (0.028, 0.19), (0.075, 0.10), (0.13, 0.045)], 22, "c89c5c")
+    lb.rod_t((lx_l, ry + 0.11, lz_l), (lx_l + 0.05, ry + 0.60, lz_l - 0.05), 0.025, 0.020, "cfa25f", 10)
+    lb.rod_t((lx_l + 0.05, ry + 0.61, lz_l - 0.05), (lx_l - 0.11, ry + 0.88, lz_l + 0.07), 0.020, 0.016, "cfa25f", 10)
+    sh_c = (lx_l - 0.14, ry + 0.75, lz_l + 0.11)
+    lsh.lathe_t(sh_c, [(0.0, 0.33), (0.045, 0.31), (0.12, 0.24), (0.18, 0.11), (0.20, 0.036)], 26, "32a282")
+    lbu.lathe_t((sh_c[0], sh_c[1] + 0.035, sh_c[2]), [(0, 0.05), (0.045, 0.068), (0.08, 0.036)], 12, "fff0c4")
+
+    vials_g = Part("Lab_Vials_Glass", lab_root, mat_glass, origin=w(rx, ry, rz))
+    vials_c = Part("Lab_Vials_Glow", lab_root, mat_jade_glow, origin=w(rx, ry, rz))
+    for vx, vz, vh in ((rx + 1.18, rz + 0.02, 0.20), (rx + 1.32, rz + 0.12, 0.16), (rx + 1.22, rz + 0.24, 0.14)):
+        vials_g.lathe_t((vx, ry, vz), [(0, 0.036), (vh, 0.036), (vh + 0.028, 0.024)], 14, "cff6ef", 0.0)
+        vials_c.lathe_t((vx, ry + 0.012, vz), [(0, 0.028), (vh * 0.56, 0.028)], 12, "5ee8cb")
+
+    comp_orn = Part("Lab_Brass_Compass", lab_root, mat_brass, origin=w(rx, ry, rz))
+    comp_orn.lathe_t((rx + 1.48, ry, rz + 0.42), [(0.0, 0.14), (0.022, 0.145), (0.032, 0.12)], 24, "c99c58")
+    comp_orn.rod_t((rx + 1.38, ry + 0.035, rz + 0.42), (rx + 1.58, ry + 0.035, rz + 0.42), 0.008, 0.003, "e6bf72", 6)
 
 
 # =============================================================================
-# 5. EXHIBIT 4 — CENTER OCTAGONAL PEDESTAL FOR MINI CHINA ATLAS (Mini_ChinaAtlas)
+# 3. CENTRAL ATLAS ELEVATOR PLINTH (Rises Smoothly out of Floor Well)
 # =============================================================================
-def build_atlas_pedestal():
-    ax, ay, az = 0.0, 0.92, 0.65
-    root = make_empty("Mini_ChinaAtlas", (ax, ay, az))
-    make_empty("Anchor_Mini_ChinaAtlas", (ax, ay + 0.72, az))
-    ped = Part("Atlas_Pedestal_Wood", root, mat_wood, origin=w(ax, ay, az))
-    brass = Part("Atlas_Pedestal_Brass", root, mat_brass, origin=w(ax, ay, az))
+def build_atlas_elevator_plinth():
+    ax, ay, az = 0.0, 0.0, COMPASS_Z
+    plinth = make_empty("Compass_Elevator_Plinth", (ax, ay, az))
+    make_empty("Anchor_Mini_ChinaAtlas", (ax, 1.66, az), plinth)
+    ped = Part("Atlas_Pedestal_Wood", plinth, mat_wood, origin=w(ax, ay, az))
+    brass = Part("Atlas_Pedestal_Brass", plinth, mat_brass, origin=w(ax, ay, az))
 
-    # High-subdivision (64-seg smooth) sculpted rosewood museum display pedestal with beveled moldings
     ped.lathe_t((ax, 0.0, az), [
         (0.0, 0.96), (0.02, 0.96), (0.06, 0.93), (0.11, 0.86), (0.17, 0.58),
         (0.24, 0.52), (0.58, 0.50), (0.68, 0.56), (0.76, 1.32), (0.81, 1.46),
         (0.85, 1.54), (0.89, 1.56), (0.915, 1.545), (0.925, 1.515),
     ], 64, "362016", 0.012, smooth=True)
-    # Brushed antique brass beveled gallery rim & stepped plinth collar (64-seg smooth, zero jagged edges!)
     brass.lathe_t((ax, 0.865, az), [
         (0.0, 1.545), (0.012, 1.572), (0.036, 1.578), (0.052, 1.568), (0.062, 1.532), (0.056, 1.505)
     ], 64, "c29654", 0.012, smooth=True)
@@ -679,56 +800,230 @@ def build_atlas_pedestal():
 
 
 # =============================================================================
-# 6. EXHIBIT 5 — GLASS JIANGNAN RIVER TERRARIUM CASE (Mini_RiverTerrarium, Right)
+# 4. OBSERVATORY RETRACTABLE SKYLIGHT SHUTTERS & 3-TIER BRASS ARMILLARY
 # =============================================================================
-def build_river_terrarium():
-    rx, ry, rz = 4.55, 1.05, 1.35
-    yaw = -0.42
-    root = make_empty("Mini_RiverTerrarium", (rx, ry, rz))
-    make_empty("Anchor_Mini_RiverTerrarium", (rx, ry + 1.05, rz))
+def build_observatory_assembly():
+    # Retractable Cedar Skylight Shutters covering x in [-2.25, +2.25], z in [-1.35, +2.05]
+    for side, name, sx in ((-1, "Skylight_Left_Shutter", -1.125), (1, "Skylight_Right_Shutter", +1.125)):
+        sh_root = make_empty(name, (sx, SKYLIGHT_Y, COMPASS_Z))
+        sh_w = Part(f"{name}_Wood", sh_root, mat_wood, origin=w(sx, SKYLIGHT_Y, COMPASS_Z))
+        sh_b = Part(f"{name}_Brass", sh_root, mat_brass, origin=w(sx, SKYLIGHT_Y, COMPASS_Z))
+        sh_w.box_t((sx, SKYLIGHT_Y, COMPASS_Z), (1.13, 0.075, 1.72), "2b1a12", 0.02)
+        for rz in (-0.85, COMPASS_Z, 1.55):
+            sh_b.box_t((sx, SKYLIGHT_Y - 0.085, rz), (1.06, 0.016, 0.024), "b88c4e", 0.01)
+        sh_b.box_t((sx - side * 1.08, SKYLIGHT_Y - 0.085, COMPASS_Z), (0.028, 0.022, 1.66), "cfa25f", 0.01)
 
-    cab = Part("Terrarium_Cabinet_Wood", root, mat_wood, origin=w(rx, ry, rz))
-    brass = Part("Terrarium_Frame_Brass", root, mat_brass, origin=w(rx, ry, rz))
-    glass = Part("Terrarium_Glass_Walls", root, mat_glass, origin=w(rx, ry, rz))
+    # Deployable 3-Tier Sculpted Brass Armillary Assembly centered at (0.0, 1.98, COMPASS_Z)
+    arm_y = 1.98
+    arm_root = make_empty("Armillary_Assembly", (0.0, arm_y, COMPASS_Z))
+    make_empty("Armillary_Mount_Socket", (0.0, arm_y, COMPASS_Z), arm_root)
 
-    ca, sa = cos(yaw), sin(yaw)
+    crown = Part("Armillary_Crown_Suspension", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
+    crown.rod_t((0.0, arm_y + 1.06, COMPASS_Z), (0.0, arm_y + 3.45, COMPASS_Z), 0.028, 0.036, "b88c4e", 10)
+    crown.lathe_t((0.0, arm_y + 1.04, COMPASS_Z), [(0.0, 0.14), (0.06, 0.18), (0.14, 0.08), (0.20, 0.04)], 20, "d4a762")
 
-    def pt(dx, dy, dz):
-        return (rx + dx * ca - dz * sa, ry + dy, rz + dx * sa + dz * ca)
+    ring_o = Part("Armillary_Outer_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
+    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.06, 0.024, 64, 10, "d6a964", tilt_x=0.12)
+    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.06, 0.018, 64, 8, "b88c4e", tilt_x=pi * 0.5)
 
-    # Walnut display console cabinet (y = 0 .. 1.05)
-    cab.box_t((rx, 0.50, rz), (1.18, 0.50, 1.28), "3a2318", 0.02, yaw=yaw)
-    cab.box_t((rx, 1.02, rz), (1.24, 0.04, 1.34), "4f3121", 0.02, yaw=yaw)
-    # Recessed dark base bed inside the brass-framed diorama box (1.16 x 1.26)
-    cab.box_t((rx, 1.07, rz), (1.14, 0.03, 1.24), "121c24", 0.02, yaw=yaw)
+    ring_m = Part("Armillary_Mid_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
+    ring_m.torus_t((0.0, arm_y, COMPASS_Z), 0.90, 0.020, 56, 10, "cfa25f", tilt_x=0.68, tilt_z=0.35)
 
-    # Sleek antique brass museum corner muntins & slim top gallery rails framing the miniature Jiangnan canal!
-    hw, hd, hh = 1.15, 1.25, 0.88
-    for sx in (-hw, hw):
-        for sz in (-hd, hd):
-            brass.rod_t(pt(sx, 0.02, sz), pt(sx, hh, sz), 0.014, 0.014, "c29654", 12)
-            brass.lathe_t(pt(sx, hh, sz), [(0, 0.020), (0.028, 0.022), (0.056, 0.007)], 12, "cfa460", smooth=True)
-    # Slim top brass gallery rails
-    brass.box_t(pt(0, hh, -hd), (hw, 0.010, 0.010), "c29654", yaw=yaw)
-    brass.box_t(pt(0, hh, +hd), (hw, 0.010, 0.010), "c29654", yaw=yaw)
-    brass.box_t(pt(-hw, hh, 0), (0.010, 0.010, hd), "c29654", yaw=yaw)
-    brass.box_t(pt(+hw, hh, 0), (0.010, 0.010, hd), "c29654", yaw=yaw)
-    # Ultra-clear glass side panels (open top for unobstructed angled diorama inspection!)
-    glass.box_t(pt(-hw, hh * 0.5, 0), (0.006, hh * 0.48, hd - 0.02), "cff6ef", 0.0, yaw=yaw)
-    glass.box_t(pt(+hw, hh * 0.5, 0), (0.006, hh * 0.48, hd - 0.02), "cff6ef", 0.0, yaw=yaw)
-    glass.box_t(pt(0, hh * 0.5, -hd), (hw - 0.02, hh * 0.48, 0.006), "cff6ef", 0.0, yaw=yaw)
-    glass.box_t(pt(0, hh * 0.5, +hd), (hw - 0.02, hh * 0.48, 0.006), "cff6ef", 0.0, yaw=yaw)
+    ring_i = Part("Armillary_Inner_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
+    ring_i.torus_t((0.0, arm_y, COMPASS_Z), 0.74, 0.016, 48, 8, "e2b770", tilt_y=0.72, tilt_x=0.45)
 
 
+# =============================================================================
+# 5. SLIDING POCKET LATTICE WINDOW CASEMENTS (Slide Cleanly Without Canal Clip!)
+# =============================================================================
+def build_lattice_casements():
+    # Origin at z = -5.52 in the wall reveal pocket behind wainscoting/sconces
+    wy_mid = 3.17
+    wz = -5.52
+    make_empty("Anchor_Window_River", (0.0, 2.35, -5.45))
+
+    for side, name, jamb_x in ((-1, "Window_Left_Casement", -2.55), (1, "Window_Right_Casement", +2.55)):
+        cas_root = make_empty(name, (jamb_x, wy_mid, wz))
+        cw = Part(f"{name}_Wood", cas_root, mat_wood, origin=w(jamb_x, wy_mid, wz))
+        cb = Part(f"{name}_Brass", cas_root, mat_brass, origin=w(jamb_x, wy_mid, wz))
+
+        mid_x = jamb_x - side * 1.275
+        cw.box_t((jamb_x - side * 0.04, wy_mid, wz), (0.04, 1.71, 0.028), "442b1d", 0.02)
+        cw.box_t((side * 0.035, wy_mid, wz), (0.035, 1.71, 0.028), "442b1d", 0.02)
+        cw.box_t((mid_x, 1.50, wz), (1.275, 0.045, 0.028), "442b1d", 0.02)
+        cw.box_t((mid_x, 4.84, wz), (1.275, 0.045, 0.028), "442b1d", 0.02)
+
+        for kx in (0.33, 0.67):
+            mx = jamb_x - side * (kx * 2.55)
+            cw.box_t((mx, wy_mid, wz), (0.024, 1.66, 0.020), "4e3222", 0.02)
+        for ry in (2.25, 3.15, 4.05):
+            cw.box_t((mid_x, ry, wz), (1.24, 0.024, 0.020), "4e3222", 0.02)
+
+        cb.box_t((side * 0.08, 2.85, wz + 0.032), (0.026, 0.085, 0.010), "d4a762", 0.01)
+        cb.lathe_t((side * 0.08, 2.85, wz + 0.048), [(0.0, 0.024), (0.014, 0.024)], 12, "e0b56d")
+
+
+# =============================================================================
+# BUILD ALL GEOMETRY
+# =============================================================================
 build_room_shell()
-build_photo_exhibit()
-build_moyan_exhibit()
-build_lab_exhibit()
-build_atlas_pedestal()
-build_river_terrarium()
+build_split_compass_desk()
+build_atlas_elevator_plinth()
+build_observatory_assembly()
+build_lattice_casements()
 
 for p in parts:
     p.finish()
+
+
+# =============================================================================
+# 6. CYCLES DUAL IRRADIANCE LIGHTMAP BAKING (Warm Study + Observatory)
+# =============================================================================
+def setup_shared_lightmap_uv():
+    shell_objs = [bpy.data.objects[name] for name in STATIC_SHELL_NAMES if name in bpy.data.objects]
+    for obj in shell_objs:
+        mesh = obj.data
+        lm_uv = mesh.uv_layers.new(name="LightmapUV")
+        mesh.uv_layers.active = lm_uv
+        mesh.uv_layers.active_index = list(mesh.uv_layers).index(lm_uv)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in shell_objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = shell_objs[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.015, area_weight=0.0, correct_aspect=True, scale_to_bounds=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    return shell_objs
+
+
+def add_cycles_light(name, ltype, tc, energy, color, size=1.0, target_tc=None):
+    ldata = bpy.data.lights.new(name=name, type=ltype)
+    ldata.energy = energy
+    ldata.color = color
+    if ltype == "POINT":
+        ldata.shadow_soft_size = size
+    elif ltype == "AREA":
+        ldata.size = size
+    lobj = bpy.data.objects.new(name=name, object_data=ldata)
+    lobj.location = w(*tc)
+    if target_tc is not None:
+        direction = w(*target_tc) - lobj.location
+        lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.collection.objects.link(lobj)
+    return lobj
+
+
+def bake_dual_lightmaps():
+    shell_objs = setup_shared_lightmap_uv()
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 32
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 3
+    scene.cycles.diffuse_bounces = 2
+    scene.cycles.glossy_bounces = 1
+    scene.render.bake.use_pass_direct = True
+    scene.render.bake.use_pass_indirect = True
+    scene.render.bake.use_pass_color = False
+    scene.render.bake.margin = 4
+
+    # Dim subtle indigo ambient world for Cycles indirect bounce
+    world = bpy.data.worlds.new("BakeWorld")
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs["Color"].default_value = (0.045, 0.042, 0.075, 1.0)
+    bg.inputs["Strength"].default_value = 0.55
+    scene.world = world
+
+    img_warm = bpy.data.images.new("LM_Warm", width=1024, height=1024, alpha=False, float_buffer=False)
+    img_obs = bpy.data.images.new("LM_Obs", width=1024, height=1024, alpha=False, float_buffer=False)
+
+    shell_mats = [mat_wood, mat_plaster, mat_clay]
+    bake_nodes = []
+    for mat in shell_mats:
+        tex_node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        tex_node.name = "TMP_BAKE_TARGET"
+        tex_node.image = img_warm
+        mat.node_tree.nodes.active = tex_node
+        bake_nodes.append((mat, tex_node))
+
+    # --- Pass 1: Warm Nocturnal Study Lightmap ---
+    warm_lights = [
+        add_cycles_light("L_Pendant_BL", "POINT", (-3.8, 4.35, -2.0), 190.0, (1.0, 0.72, 0.36), size=0.35),
+        add_cycles_light("L_Pendant_BR", "POINT", (3.8, 4.35, -2.0), 190.0, (1.0, 0.72, 0.36), size=0.35),
+        add_cycles_light("L_Pendant_FL", "POINT", (-3.8, 4.35, 2.55), 165.0, (1.0, 0.72, 0.36), size=0.35),
+        add_cycles_light("L_Pendant_FR", "POINT", (3.8, 4.35, 2.55), 165.0, (1.0, 0.72, 0.36), size=0.35),
+        add_cycles_light("L_Desk_Warm", "POINT", (-1.85, 1.85, -0.35), 95.0, (1.0, 0.76, 0.42), size=0.25),
+        add_cycles_light("L_Desk_Emerald", "POINT", (2.65, 1.95, -0.35), 85.0, (0.45, 0.94, 0.78), size=0.25),
+        add_cycles_light("L_Window_Dusk", "AREA", (0.0, 3.25, -6.4), 240.0, (0.78, 0.56, 0.88), size=3.8, target_tc=(0.0, 2.4, 0.5)),
+    ]
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in shell_objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = shell_objs[0]
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+
+    # --- Pass 2: Observatory Skylight + Dimmed Study Lightmap ---
+    shutter_objs = [
+        bpy.data.objects.get("Skylight_Left_Shutter_Wood"),
+        bpy.data.objects.get("Skylight_Left_Shutter_Brass"),
+        bpy.data.objects.get("Skylight_Right_Shutter_Wood"),
+        bpy.data.objects.get("Skylight_Right_Shutter_Brass"),
+    ]
+    for s in shutter_objs:
+        if s:
+            s.hide_render = True
+            s.hide_viewport = True
+
+    for lobj in warm_lights:
+        lobj.data.energy *= 0.14
+
+    obs_lights = [
+        add_cycles_light("L_Skylight_Celestial", "AREA", (0.0, 6.95, COMPASS_Z), 520.0, (0.34, 0.52, 0.96), size=3.4, target_tc=(0.0, 0.5, COMPASS_Z)),
+        add_cycles_light("L_Singularity_GoldRim", "POINT", (0.0, 2.05, COMPASS_Z), 135.0, (1.0, 0.68, 0.30), size=0.35),
+    ]
+    for _, tex_node in bake_nodes:
+        tex_node.image = img_obs
+
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+
+    # Save both WebPs into assets/ and dist/assets/ atomically
+    scene.render.image_settings.file_format = "WEBP"
+    scene.render.image_settings.quality = 88
+    scene.render.image_settings.color_mode = "RGB"
+    with TemporaryDirectory(dir=ROOT) as tmp:
+        for img, fname in ((img_warm, "room-lightmap-warm.webp"), (img_obs, "room-lightmap-observatory.webp")):
+            tmp_out = Path(tmp) / fname
+            img.save_render(filepath=str(tmp_out), scene=scene)
+            if tmp_out.stat().st_size < 1000:
+                raise RuntimeError(f"Baked lightmap {fname} is unexpectedly tiny/empty!")
+            for folder in (REPO / "assets", REPO / "dist/assets"):
+                pending = Path(tmp) / (folder.parent.name + "-" + fname)
+                copyfile(tmp_out, pending)
+                os.replace(pending, folder / fname)
+
+    # Restore visibility & clean up temporary bake lights/nodes before GLB export
+    for s in shutter_objs:
+        if s:
+            s.hide_render = False
+            s.hide_viewport = False
+    for lobj in warm_lights + obs_lights:
+        ldata = lobj.data
+        bpy.data.objects.remove(lobj, do_unlink=True)
+        bpy.data.lights.remove(ldata, do_unlink=True)
+    for mat, tex_node in bake_nodes:
+        mat.node_tree.nodes.remove(tex_node)
+    bpy.data.images.remove(img_warm)
+    bpy.data.images.remove(img_obs)
+
+
+bake_dual_lightmaps()
 
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "curiosity-room.blend"), compress=True)
@@ -750,4 +1045,4 @@ with TemporaryDirectory(dir=ROOT) as tmp:
         pending = Path(tmp) / (folder.parent.name + "-room.glb")
         copyfile(out_glb, pending)
         os.replace(pending, folder / "curiosity-room.glb")
-print("EXPORTED curiosity-room.glb OK")
+print("EXPORTED v4.0 Phase 2 curiosity-room.glb + dual Cycles lightmaps OK")
