@@ -33,7 +33,7 @@ export const HERBARIUM_SAMPLES = [
 ];
 
 export const DEFAULT_RIVER_WISHES = [
-  { id: 'w-1', text: '在清舟星的小木屋前看了一会玫瑰，很治愈', stamp: '🌹', date: '昨夜', cheers: 18 },
+  { id: 'w-1', text: '在暮色向日葵花海的小木屋前看了一会萤火虫，很治愈', stamp: '🌻', date: '昨夜', cheers: 18 },
   { id: 'w-2', text: '今天下定决心换座城市生活，愿顺水行舟', stamp: '⛵', date: '2天前', cheers: 24 },
   { id: 'w-3', text: '偷偷摸了摸屋檐上打呼噜的小猫，爪爪好软', stamp: '🐾', date: '3天前', cheers: 36 },
   { id: 'w-4', text: '夜深了，来光河边散散心。愿所有人都能睡个好觉', stamp: '🌙', date: '4天前', cheers: 42 },
@@ -95,14 +95,6 @@ export const LAB_SLUG_ALIAS = {
   herbarium: 'machine-herbarium',
   'topo-sound': 'memory-map'
 };
-
-const STATIONS = [
-  { id: 'works', t: 0.00, min: 0.00, max: 0.23, eyebrow: 'ZONE 01 · PLANET B-612', title: 'B-612 清舟星 · 星屋与摄影卫星' },
-  { id: 'notes', t: 0.32, min: 0.23, max: 0.43, eyebrow: 'ZONE 02 · STUDY DESK LEFT', title: '二层书房 · 《墨盐》诗卷' },
-  { id: 'labs', t: 0.50, min: 0.43, max: 0.64, eyebrow: 'ZONE 03 · LAB TABLE RIGHT', title: '月下实验桌 · 标本与构造' },
-  { id: 'traces', t: 0.75, min: 0.64, max: 0.87, eyebrow: 'ZONE 04 · CHINA TOPOGRAPHY', title: '三维山河舆图 · 廿二城行迹' },
-  { id: 'about', t: 0.96, min: 0.87, max: 1.00, eyebrow: 'ZONE 05 · NIGHT RIVER', title: '檐下归舟 · 人间灯火河' }
-];
 
 export const esc = (s) =>
   String(s ?? '')
@@ -174,6 +166,9 @@ export function playTone(freq, duration = 0.45, type = 'sine', gainVal = 0.06) {
 export const playChimeSound = () => { playTone(880, 0.7, 'sine', 0.05); setTimeout(() => playTone(1320, 0.65, 'sine', 0.035), 90); };
 export const playWoodTapSound = () => playTone(210, 0.14, 'triangle', 0.07);
 export const playWaterSplashSound = () => { playTone(528, 0.55, 'sine', 0.045); setTimeout(() => playTone(660, 0.5, 'sine', 0.03), 110); };
+export const playBrassDialSound = () => { playTone(312, 0.18, 'triangle', 0.055); setTimeout(() => playTone(624, 0.24, 'sine', 0.035), 55); };
+export const playDoorBellSound = () => { playTone(784, 0.52, 'sine', 0.05); setTimeout(() => playTone(1046.5, 0.68, 'sine', 0.038), 110); };
+export const playCatPurrSound = () => { playTone(148, 0.28, 'sine', 0.035); setTimeout(() => playTone(587, 0.32, 'triangle', 0.032), 75); };
 
 /* ---------- Local Storage Helpers ---------- */
 const lsGet = (k, fallback) => {

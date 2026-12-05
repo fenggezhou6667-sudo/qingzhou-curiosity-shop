@@ -390,15 +390,15 @@ export function createShopModals(ctx) {
   function openAboutDossier() {
     const html = `
       <p>欢迎光临《清舟的杂货铺》v4.0 黄铜罗盘奇珍屋。</p>
-      <p>本版重构为 <strong>暮色向日葵海 × 一屋四境变形叙事架构</strong>，融合 <strong>Three.js + pmndrs/postprocessing + Blender 4.2.9 LTS</strong>：</p>
+      <p>本版重构为 <strong>暮色向日葵海 × 一屋四境变形叙事架构</strong>，融合 <strong>Three.js + pmndrs/postprocessing + camera-controls + Blender 4.2.9 LTS</strong>：</p>
       <ul>
-        <li><strong>序幕 · 360° 暮色星野向日葵花海</strong>：无尽环形山脊与微星河下，随五只引路萤火虫沿石板小径推门入屋。</li>
-        <li><strong>境一 · 文房</strong>：胡桃木案头合拢时呈现复古胶片暗箱、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
-        <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面升起宋元青绿山河沙盘与廿二城行迹。</li>
-        <li><strong>境三 · 奇点</strong>：全屋暗入观星模式，浑天环中心悬停微缩黑洞奇点（将在后续阶段升级为实时引力透镜）。</li>
-        <li><strong>境四 · 夜河</strong>：临窗观赏流动夜河与乌篷归舟，写下寄语放出一盏河灯。</li>
+        <li><strong>序幕 · 360° 暮色星野向日葵花海</strong>：无尽环形傅里叶山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
+        <li><strong>境一 · 文房</strong>：Cycles 双套烘焙光影下的可分合胡桃木主桌，陈设复古胶片暗箱、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
+        <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面滑开升起基于真实 AWS Terrarium DEM 与 2K 宋元青绿贴图的三维中国舆图与廿二城行迹。</li>
+        <li><strong>境三 · 奇点</strong>：全屋暗入观星模式并旋开星象天窗，浑天环中心悬停实时史瓦西引力透镜与多普勒吸积盘黑洞，支持投入星尘观摩测地线吞噬。</li>
+        <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外实时平面倒影与各向异性微澜的江南夜河、乌篷灯舟、檐下黑猫，并可写下寄语放灯入水。</li>
       </ul>
-      <p style="color:var(--ink-muted);">原版独立平面多系统档案已完整备份保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>，互不覆盖。</p>
+      <p style="color:var(--ink-muted);">快捷键提示：在奇珍屋中按 <code>1 / 2 / 3 / 4</code> 或轻点罗盘中心铜盘，即可依序游历四境。原版独立平面多系统档案完整保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>。</p>
     `;
     openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺', html);
   }

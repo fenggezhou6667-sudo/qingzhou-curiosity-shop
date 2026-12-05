@@ -12,11 +12,11 @@
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
 | **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（已推送至 `origin/main`） |
 | **最近线上提交** | `c766ac3`（`v3.x` 四阶段收官版） |
-| **当前本地基线** | **v4.0 Phase 4 验收通过**（Phase 1 `8fb81c6` / Phase 2 `b7823af` / Phase 3 `4923d61`，Phase 4 待本地提交，均暂未推送） |
+| **当前本地基线** | **v4.0 Phase 1–5 全部完成并验收通过**（`8fb81c6` → `b7823af` → `4923d61` → `5c6f688` → Phase 5 本地收官；门禁五独立审美终审 `96/100`，零 P0/P1；待用户确认后推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
-| **下阶段定位** | **v4.0 基线重构**：暮色向日葵花海 × 哈尔式黄铜罗盘变形小屋（一屋四境：文房 / 山河 / 奇点 / 夜河），先把正确结构与底层画质一次立稳 |
+| **下阶段定位** | **v4.0 全五阶段基线已立稳（待确认推送）**：暮色向日葵花海 × 哈尔式黄铜罗盘变形小屋已通过全部五道门禁；本地独立审美终审记录 2 项非阻塞 P2 竖屏构图微调建议，可按需继续精修或先推送上线 |
 
 ---
 
@@ -81,8 +81,8 @@
 | **Phase 1**<br>架构骨架与稳定渲染基线 | 退场独立银河幕，建立 `meadow ↔ shop` + `study/atlas/singularity/river` 四境状态机与**底部黄铜罗盘 UI**；360° 环形远山、向日葵随机偏航、去天空光圈、根治黑块闪动、实体推门框架 | `pmndrs/postprocessing`（`SelectiveBloomEffect`）<br>`yomotsu/camera-controls`<br>`stylized-webgl-components` 风场/透光参考 | `ARCH-01`, `ARCH-02`, `ARCH-03`, `VIS-02`, `VIS-03`, `VIS-04`, `VIS-09`, `VIS-11`, `UI-02`, `UI-04`, `UI-05` | **已完成并本地提交**（`8fb81c6`） |
 | **Phase 2**<br>罗盘变形屋 Blender 建模与机关联动 | 重构 `curiosity-room.glb`（可分合胡桃木桌板、罗盘升降井、三层可展浑天环、暗槽平推木格窗、星象天窗、统一文房三器物），Cycles 双套光照烘焙与四境光影/动画切换 | `brunosimon/my-room-in-3d` Cycles 双套光照烘焙流程 | `ARCH-02`, `VIS-07`, `VIS-08`, `VIS-12`, `UI-01`, `UI-02` | **已完成并本地提交**（`b7823af`） |
 | **Phase 3**<br>实时引力透镜黑洞奇点 | 开发 `blackhole-act.js` 挂接浑天环中央，支持 360° 光线畸变观察、多普勒蓝/红移切换与「投入星尘」测地线吞噬互动 | `oseiskar/black-hole`（Schwarzschild ODE 光线步进）<br>`rmarchet/blackhole-ts`（吸积盘与相对论多普勒） | `ARCH-01`, `VIS-04` | **已完成并本地提交**（`4923d61`） |
-| **Phase 4**<br>真中国 DEM 舆图 + 真 FBM/倒影夜河 | 抓取真实中国区高程瓦片烘焙 2K 青绿贴图/法线重造 `china-atlas.glb`；用真平面倒影+各向异性 FBM 水波重做夜河并精修多层江南垂柳 | AWS `elevation-tiles-prod` Terrarium DEM<br>Three.js 平面镜折射原理 + Lengyel 斜裁剪 + 各向异性域扭曲 FBM | `VIS-05`, `VIS-06`, `VIS-07`, `VIS-10` | **已完成并验收（待进入 Phase 5）** |
-| **Phase 5**<br>情感动线收官、双端校验与独立终审 | 补齐四境诗意引导语、环境微彩蛋（摇铃/黑猫/昼夜光效），双端 `1440×900` + `390×844` 全量验图，校验 `dist/` 一致性后由独立审美子代理终审再推送 | 本地自动化 CDP 门禁套件 + 独立浏览器审美子代理 | `ARCH-02`, `PROC-01`, `PROC-02`, `UI-05` | **待开工** |
+| **Phase 4**<br>真中国 DEM 舆图 + 真 FBM/倒影夜河 | 抓取真实中国区高程瓦片烘焙 2K 青绿贴图/法线重造 `china-atlas.glb`；用真平面倒影+各向异性 FBM 水波重做夜河并精修多层江南垂柳 | AWS `elevation-tiles-prod` Terrarium DEM<br>Three.js 平面镜折射原理 + Lengyel 斜裁剪 + 各向异性域扭曲 FBM | `VIS-05`, `VIS-06`, `VIS-07`, `VIS-10` | **已完成并本地提交**（`5c6f688`） |
+| **Phase 5**<br>情感动线收官、双端校验与独立终审 | 清理旧文案并完善《关于》扉页；新增 `#btn-compass-dial` 拨盘、推门摇铃音效、檐下黑猫交互伸腰/呼噜与三句耳语、`1/2/3/4` 键盘切境；完成双端全流程 `verify-v4-phase5.mjs` 与独立浏览器审美终审（`96/100`，零 P0/P1，仅余 2 项 P2 移动端竖屏构图微调建议） | 本地自动化 CDP 门禁套件 + 独立浏览器审美子代理（`http://127.0.0.1:8786/` 零报错通过） | `ARCH-02`, `PROC-01`, `PROC-02`, `UI-05` | **已完成并验收（待确认推送）** |
 
 ---
 

@@ -42,6 +42,9 @@ import {
   updateSolarTermHUD,
   playChimeSound,
   playWoodTapSound,
+  playBrassDialSound,
+  playDoorBellSound,
+  playCatPurrSound,
   getSealsMap,
   togglePoemSeal
 } from './shop-data.js';
@@ -232,6 +235,8 @@ let canalReflector = null;
 let riverWaterMesh = null;
 let eaveCatObj = null;
 let catBaseScaleY = 1;
+let catPetPulse = 0;
+let catWhisperIdx = 0;
 let rippleCursor = 0;
 let simElapsed = 0;
 const RIVER_WRAP_SCALE = 0.22;
@@ -1155,7 +1160,7 @@ function prepareTransitionStart(targetAct) {
 
 async function startEnterRoomTransition() {
   if (state.transition || state.act === 'shop') return;
-  playChimeSound();
+  playDoorBellSound();
   prepareTransitionStart('shop');
   await Promise.all([ensureSunflowerCottageLoaded(), ensureRoomLoaded()]);
   if (prefersReducedMotion) {
@@ -1353,7 +1358,9 @@ canvas.addEventListener('pointerup', (e) => {
         highlightSelectedCityBeacon();
         modals.renderExhibitDeck(true);
       }
-    } else if (role === 'riverLantern' || role === 'riverCat') {
+    } else if (role === 'riverCat') {
+      petRiverCat();
+    } else if (role === 'riverLantern') {
       document.getElementById('river-wish-input')?.focus();
       modals.showToast('在展签写下寄语，放出一盏微缩河灯 ✨');
     }
@@ -1383,11 +1390,21 @@ function bindHudControls() {
   document.getElementById('btn-back-meadow')?.addEventListener('click', () => startExitRoomToMeadow());
 
   document.querySelectorAll('.realm-pill[data-realm]').forEach((btn) => {
-    btn.addEventListener('click', () => setRealm(btn.dataset.realm));
+    btn.addEventListener('click', () => {
+      playBrassDialSound();
+      setRealm(btn.dataset.realm);
+    });
+  });
+
+  document.getElementById('btn-compass-dial')?.addEventListener('click', () => {
+    const rm = ROOM_REALMS[state.realm] || ROOM_REALMS.study;
+    playBrassDialSound();
+    setRealm(rm.nextRealm);
   });
 
   document.getElementById('realm-story-cue')?.addEventListener('click', () => {
     const rm = ROOM_REALMS[state.realm] || ROOM_REALMS.study;
+    playBrassDialSound();
     setRealm(rm.nextRealm);
   });
 
@@ -1480,6 +1497,13 @@ function bindHudControls() {
     if (drOpen) {
       if (e.key === 'ArrowLeft') modals.stepDarkroomPhoto(-1);
       if (e.key === 'ArrowRight') modals.stepDarkroomPhoto(1);
+    } else if (!dsOpen && !atOpen && !state.transition && state.act === 'shop') {
+      const keyRealmMap = { '1': 'study', '2': 'atlas', '3': 'singularity', '4': 'river' };
+      const targetRealm = keyRealmMap[e.key];
+      if (targetRealm && targetRealm !== state.realm) {
+        playBrassDialSound();
+        setRealm(targetRealm);
+      }
     }
   });
 }
@@ -1548,8 +1572,10 @@ function updateActiveWorldSimulations(elapsed, dt) {
       }
     }
     if (eaveCatObj && !prefersReducedMotion) {
-      eaveCatObj.scale.y = catBaseScaleY * (1.0 + 0.025 * Math.sin(elapsed * 2.1));
-      eaveCatObj.rotation.y = Math.sin(elapsed * 0.52) * 0.055;
+      catPetPulse = Math.max(0, catPetPulse - dt * 0.9);
+      const stretch = Math.sin(catPetPulse * Math.PI);
+      eaveCatObj.scale.y = catBaseScaleY * (1.0 + 0.025 * Math.sin(elapsed * 2.1) + stretch * 0.16);
+      eaveCatObj.rotation.y = Math.sin(elapsed * 0.52) * 0.055 + stretch * 0.34;
     }
   }
 }
@@ -1968,6 +1994,20 @@ window.__qzSetRiverMacro = async (enabled = true) => {
   }
   composer.render(0.016);
 };
+function petRiverCat() {
+  const CAT_WHISPERS = [
+    '檐下黑猫伸了个懒腰，呼噜声融进水波里 🐾',
+    '小猫舔了舔爪尖，替你守望着今夜第七艘归舟 🏮',
+    '乌篷舟灯影摇晃，黑猫轻甩尾巴邀你放一盏河灯 ✨'
+  ];
+  catPetPulse = 1.0;
+  playCatPurrSound();
+  const msg = CAT_WHISPERS[catWhisperIdx % CAT_WHISPERS.length];
+  catWhisperIdx++;
+  modals.showToast(msg);
+  return msg;
+}
+window.__qzPetRiverCat = () => petRiverCat();
 window.__qzSpawnLantern = () => {
   const res = spawnWishWithSplash();
   updateActiveWorldSimulations(simElapsed, 0.016);
