@@ -3251,4 +3251,124 @@ body[data-act="shop"]:not([data-realm="study"]) #station-deck {
     min-height: 34px;
     padding: 3px 8px;
   }
+
+  .hud-btn-chronicle {
+    padding: 5px 9px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .chronicle-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* Prominent Topbar Chronicle Pill & Dossier Renovation History */
+.hud-btn-chronicle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: rgba(232, 184, 109, 0.44) !important;
+  background: rgba(232, 184, 109, 0.14) !important;
+  color: #fff2db !important;
+}
+
+.hud-btn-chronicle:hover {
+  border-color: var(--gold-brass) !important;
+  background: rgba(232, 184, 109, 0.24) !important;
+}
+
+.chronicle-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(232, 184, 109, 0.22);
+  border: 1px solid rgba(232, 184, 109, 0.42);
+  color: var(--gold-brass);
+  letter-spacing: 0.03em;
+}
+
+.chronicle-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.chronicle-stat {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 184, 109, 0.28);
+  background: rgba(232, 184, 109, 0.08);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chronicle-stat strong {
+  font-size: 17px;
+  color: #ffe2ad;
+  letter-spacing: 0.04em;
+}
+
+.chronicle-stat span {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.chronicle-heading {
+  margin: 18px 0 10px;
+  font-size: 14px;
+  color: var(--gold-brass);
+  letter-spacing: 0.08em;
+}
+
+.chronicle-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chronicle-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.chronicle-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.chronicle-era {
+  font-size: 13px;
+  color: var(--ink-ivory);
+}
+
+.chronicle-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(232, 184, 109, 0.16);
+  border: 1px solid rgba(232, 184, 109, 0.38);
+  color: var(--gold-brass);
+  flex-shrink: 0;
+}
+
+.chronicle-item p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(243, 230, 207, 0.82);
 }

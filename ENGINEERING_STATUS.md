@@ -12,11 +12,11 @@
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
 | **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（上次推送至 `origin/main` 为 `3fb68da`） |
 | **最近线上提交** | `3fb68da`（`v4.2` + GitHub Pages 双任务部署修复） |
-| **当前本地基线** | **v4.4 实时房间引力透镜黑洞 + 精致南海鎏金附框 + 饱暖渐变江南灯窗本地验收通过**（黑洞尺寸增至 `R_WORLD=1.72` 并实时折射扭曲背后书桌/灯盏/花窗背景 + 拆除舆图红色方印并改为贴面极细南海鎏金附框 + 江南多色温抗过曝窗格/绸灯串灯笼；`v44-01..04` 与 20 帧零 GL 报错通过，本地预览服务 `http://127.0.0.1:8788/` 运行中，待确认推送） |
+| **当前本地基线** | **v4.5 显眼店志纪事（55 次修缮脱敏总览）+ v4.4 终版精雕本地验收通过**（顶栏显眼「店志 · 55次修缮」入口与原《店志》弹出层，分五纪概况呈现全站 55 次营建历程并完整隐藏底层技术实现；`v45-01..02` 双端零报错通过，本地预览 `http://127.0.0.1:8788/` 运行中，待确认推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
-| **下阶段定位** | **v4.4 本地预览待确认推送**：已刷新 `http://127.0.0.1:8788/` 本地预览，等待用户实机查看后确认 `git push` 更新线上 |
+| **下阶段定位** | **v4.5 本地预览待确认推送**：已刷新 `http://127.0.0.1:8788/` 本地预览，等待用户查看「店志 · 55次修缮」及全貌后确认 `git push` 更新线上 |
 
 ---
 
@@ -86,7 +86,8 @@
 | **v4.1 精修**<br>七项实机视觉质感打磨 | ① 黑洞双层有限旋度去 `t=180s` 摩尔纹；② `setFocalOffset` 消除偏轴旋转并放宽阻尼视角；③ 2 遍高山平滑 + 自动水密崖壁裙边消除青藏悬空；④ 无伞盖 7 簇羽状喷泉垂柳 + 花岗岩树池；⑤ 统一深墨靛蓝星夜窗景与夜景明暗对比；⑥ 4 层 320 段锐脊分形暮色远山 | Bounded-Twist Keplerian Flow<br>`camera-controls.setFocalOffset`<br>Half-Edge Watertight Cliff Skirt | `VIS-05`, `VIS-10`, `ARCH-02` | **已完成并已推送（`282f0f3`）** |
 | **v4.2 综合精修**<br>九项瑕疵清零与 Gargantua 黑洞 | ① `sunflower-act.js` 闭合萼片去穿模；② `transition-compositor.js` Mode 3 深夜玄关过渡；③ `build_curiosity_room.py` 半圆退让铜扣根除分合闪面 + Blender 4.2.9 LTS 重烘双套 Lightmap；④ `unified.js` 墨盐去《》竖排括弧 + 房内相机防穿屋顶钳位 + 舆图 `atlasFloorClip` 水平切面出场；⑤ `arm_y=2.18` 双大外环去横梁挡视界；⑥ `room-act.js` 地井虹膜光环严格门控 + `RoomLampGlow` 奇点熄灯压暗；⑦ `blackhole-act.js` `R_WORLD=1.32 / 6×` 暖烈金橙 Gargantua 黑洞与多普勒双光子环 | Schwarzschild 96-Step Verlet Raytracer<br>Blackbody Gold-Orange Accretion + Doppler Beaming<br>Real Clipping Plane (`atlasFloorClip`)<br>Dual Color/Emissive Gallery Dimming | `ARCH-01`, `ARCH-02`, `VIS-04`, `VIS-05`, `VIS-11`, `UI-01` | **已完成并已推送（`6823448` / `3fb68da`）** |
 | **v4.3 深度视觉与交互升级**<br>体积重塑黑洞、液态夜河、南海鎏金附框与暗房上传 | ① 拆除浑天外双环及暴走自转（`build_curiosity_room.py`、`room-act.js`）；② 120 步体积喇叭盘极坐标拉丝火丝 + 暗尘道 + 日冕柔辉 + 视界零杂点黑洞（`blackhole-act.js`）；③ 3 尺度锐波/船吃水阴影/Kelvin 尾波与朱红暖灯夜河（`river-water.js`、`build_jiangnan_river.py`）；④ 南海诸岛鎏金附框/十段线/钓鱼岛/朱砂印与暖赭点金山脉（`build_china_atlas.py`、`atlas-fx.js`）；⑤ 暗房本地压缩上传持久保存与 3D 灯箱实时投影（`shop-data.js`、`shop-modals.js`、`unified.js`） | Volumetric Flared Polar-Sheared Plasma Slab<br>3-Scale Anisotropic Capillary & Kelvin Wake Water<br>Gilt South China Sea Inset (`Atlas_SouthSea_Inset`)<br>Canvas JPEG Compressor + `localStorage` Darkroom Projection | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`3d7843b`）** |
-| **v4.4 终版精雕**<br>实时房间引力折射、无红钮帖面舆图与层次暖灯 | ① `unified.js` 增设 `bhBgRT` 半浮背景实时渲染通道，`blackhole-act.js` 放大至 `R_WORLD=1.72` 并基于 `uViewProj`/`uCamWorldPos` 实时弯曲折射房间壁灯、花窗与书架背景（无缝消融球壳外沿）；② `build_china_atlas.py` 彻底移除红钮方印，将南海鎏金附框改做贴面极细雕框与低矮扁平岛礁；③ `build_jiangnan_river.py` 与 `room-act.js` 压低饱和防泛白并加入蜜amber/朱砂茶楼/熄灯三阶窗格与多形制宫灯/挂灯串 | Offscreen HalfFloat Scene Lensing (`bhBgRT` + Spectral Dispersion)<br>Museum Hairline Gilt Inset<br>ACES-Safe Multi-Mood Lantern & Window Lighting | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`v44-01..04` 与 20 帧零 GL 报错通过，本地预览中）** |
+| **v4.4 终版精雕**<br>实时房间引力折射、无红钮帖面舆图与层次暖灯 | ① `unified.js` 增设 `bhBgRT` 半浮背景实时渲染通道，`blackhole-act.js` 放大至 `R_WORLD=1.72` 并基于 `uViewProj`/`uCamWorldPos` 实时弯曲折射房间壁灯、花窗与书架背景（无缝消融球壳外沿）；② `build_china_atlas.py` 彻底移除红钮方印，将南海鎏金附框改做贴面极细雕框与低矮扁平岛礁；③ `build_jiangnan_river.py` 与 `room-act.js` 压低饱和防泛白并加入蜜amber/朱砂茶楼/熄灯三阶窗格与多形制宫灯/挂灯串 | Offscreen HalfFloat Scene Lensing (`bhBgRT` + Spectral Dispersion)<br>Museum Hairline Gilt Inset<br>ACES-Safe Multi-Mood Lantern & Window Lighting | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`0001cbe`）** |
+| **v4.5 店志纪事**<br>顶栏显眼入口与五纪 55 次修缮脱敏编年志 | 在 `index.html` 顶栏新增「店志 · 55次修缮」高可见入口，并重构 `shop-modals.js` `openAboutDossier()`：展示 `55 次 / 5 纪 / 一海四境` 总览卡片与五纪演进时间轴，全文脱敏剥离所有渲染管线与开源栈字样（桌面与 `390×844` 竖屏 `v45-01..02` 零溢出通过） | Store Chronicle Banner & Era Timeline | `ARCH-02`, `UI-03` | **已完成并本地提交（`v45-01..02` 验通过，本地预览中）** |
 
 ---
 

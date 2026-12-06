@@ -467,18 +467,73 @@ export function createShopModals(ctx) {
 
   function openAboutDossier() {
     const html = `
-      <p>欢迎光临《清舟的杂货铺》v4.0 黄铜罗盘奇珍屋。</p>
-      <p>本版重构为 <strong>暮色向日葵海 × 一屋四境变形叙事架构</strong>，融合 <strong>Three.js + pmndrs/postprocessing + camera-controls + Blender 4.2.9 LTS</strong>：</p>
+      <div class="chronicle-stats" role="list" aria-label="杂货铺历次营建总览">
+        <div class="chronicle-stat" role="listitem">
+          <strong>55 次</strong>
+          <span>累计营建与修缮</span>
+        </div>
+        <div class="chronicle-stat" role="listitem">
+          <strong>5 纪</strong>
+          <span>历经大版本演进</span>
+        </div>
+        <div class="chronicle-stat" role="listitem">
+          <strong>一海四境</strong>
+          <span>花海与奇珍屋现存景致</span>
+        </div>
+      </div>
+
+      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>55 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
+
       <ul>
-        <li><strong>序幕 · 360° 暮色星野向日葵花海</strong>：无尽环形傅里叶山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
-        <li><strong>境一 · 文房</strong>：Cycles 双套烘焙光影下的可分合胡桃木主桌，陈设复古胶片暗箱、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
-        <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面滑开升起基于真实 AWS Terrarium DEM 与 2K 宋元青绿贴图的三维中国舆图与廿二城行迹。</li>
-        <li><strong>境三 · 奇点</strong>：全屋暗入观星模式并旋开星象天窗，浑天环中心悬停实时史瓦西引力透镜与多普勒吸积盘黑洞，支持投入星尘观摩测地线吞噬。</li>
-        <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外实时平面倒影与各向异性微澜的江南夜河、乌篷灯舟、檐下黑猫，并可写下寄语放灯入水。</li>
+        <li><strong>序幕 · 暮色星野向日葵花海</strong>：无尽暮色山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
+        <li><strong>境一 · 文房</strong>：可分合胡桃木主桌，陈设复古胶片暗箱（支持自摄底片冲洗投影）、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
+        <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面滑开升起宋元青绿微缩舆图，缀以南海诸岛鎏金附框与廿二城行迹金弧。</li>
+        <li><strong>境三 · 奇点</strong>：全屋暗入观星夜幕并旋开星象天窗，屋中悬停炽金旋转的掌中奇点，可投入一缕星尘观其流光。</li>
+        <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外明月涟漪、乌篷灯舟、暖光纸窗、朱红绸灯与檐下黑猫，可写下寄语放灯入水。</li>
       </ul>
-      <p style="color:var(--ink-muted);">快捷键提示：在奇珍屋中按 <code>1 / 2 / 3 / 4</code> 或轻点罗盘中心铜盘，即可依序游历四境。原版独立平面多系统档案完整保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>。</p>
+
+      <h3 class="chronicle-heading">铺子修缮纪事（历次大改概况 · 共 55 次）</h3>
+      <ol class="chronicle-list">
+        <li class="chronicle-item">
+          <div class="chronicle-item-head">
+            <strong class="chronicle-era">第一纪 · 星河初开</strong>
+            <span class="chronicle-badge">17 次修缮</span>
+          </div>
+          <p>小铺初成，陆续添置星海、诗卷、胶片暗房、山河足迹与江南河灯雏形。</p>
+        </li>
+        <li class="chronicle-item">
+          <div class="chronicle-item-head">
+            <strong class="chronicle-era">第二纪 · 小行星与五境长卷</strong>
+            <span class="chronicle-badge">11 次修缮</span>
+          </div>
+          <p>将散落栏目合一，尝试小行星开场、连续游历长卷、全屏暗房观片台与二十四节气抬头。</p>
+        </li>
+        <li class="chronicle-item">
+          <div class="chronicle-item-head">
+            <strong class="chronicle-era">第三纪 · 向日葵暮海与推门入屋</strong>
+            <span class="chronicle-badge">13 次修缮</span>
+          </div>
+          <p>种下整片黄昏向日葵海与青藤木屋，打磨萤火虫引路、推门入室与案头器物的温润氛围。</p>
+        </li>
+        <li class="chronicle-item">
+          <div class="chronicle-item-head">
+            <strong class="chronicle-era">第四纪 · 黄铜罗盘变形奇珍屋</strong>
+            <span class="chronicle-badge">6 次修缮</span>
+          </div>
+          <p>重构可分合胡桃木主桌与一屋四境机关，落成文房、青绿山河、掌中奇点与开窗夜河，并添入摇铃、黑猫与双端适配。</p>
+        </li>
+        <li class="chronicle-item">
+          <div class="chronicle-item-head">
+            <strong class="chronicle-era">第五纪 · 光影质感与细节终雕</strong>
+            <span class="chronicle-badge">8 次修缮</span>
+          </div>
+          <p>多轮精修奇点光影与空间折射、液态夜河涟漪与暖灯层次、补全南海诸岛鎏金附框，并开放暗房自摄底片与本卷店志。</p>
+        </li>
+      </ol>
+
+      <p style="color:var(--ink-muted);">快捷键提示：在奇珍屋中按 <code>1 / 2 / 3 / 4</code> 或轻点罗盘中心铜盘，即可依序游历四境。原版独立平面档案完整保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>。</p>
     `;
-    openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺', html);
+    openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺 · 店志纪事', html);
   }
 
   /* ---------- Music Sound Dock ---------- */
@@ -859,6 +914,7 @@ export function createShopModals(ctx) {
     document.getElementById('dossier-close')?.addEventListener('click', closeDossier);
     document.getElementById('dossier-backdrop')?.addEventListener('click', closeDossier);
     document.getElementById('btn-deck-about')?.addEventListener('click', openAboutDossier);
+    document.getElementById('btn-top-chronicle')?.addEventListener('click', openAboutDossier);
 
     document.getElementById('dr-close')?.addEventListener('click', closeDarkroomViewer);
     document.getElementById('dr-prev')?.addEventListener('click', () => stepDarkroomPhoto(-1));
