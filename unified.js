@@ -72,7 +72,7 @@ function isCompactMobile() {
 function getActBaseFov(act, realm = 'study', studyFocus = null) {
   const pb = getPortraitBoost();
   if (act === 'meadow') return 44 + pb * 12;
-  if (realm === 'study' && !studyFocus) return 50 + pb * 12;
+  if (realm === 'study' && !studyFocus) return 50 + pb * 18;
   return 44 + pb * 10;
 }
 
@@ -1031,14 +1031,14 @@ function configureShopControls(realm, studyFocus, instant = false) {
       shopControls.maxDistance = ex.maxDist;
     } else {
       const rm = ROOM_REALMS.study;
-      posePos = rm.pos;
-      poseLook = rm.target;
+      posePos = mobile ? new THREE.Vector3(-0.32, 4.18, 9.75) : rm.pos;
+      poseLook = mobile ? new THREE.Vector3(-0.32, 1.24, 0.05) : rm.target;
       shopControls.minAzimuthAngle = mobile ? -0.58 : -0.34;
       shopControls.maxAzimuthAngle = mobile ? 0.58 : 0.34;
       shopControls.minPolarAngle = 0.88;
       shopControls.maxPolarAngle = 1.46;
       shopControls.minDistance = 5.4;
-      shopControls.maxDistance = 9.8;
+      shopControls.maxDistance = mobile ? 12.2 : 9.8;
     }
   } else if (realm === 'singularity') {
     const rm = ROOM_REALMS.singularity;
@@ -1067,14 +1067,16 @@ function configureShopControls(realm, studyFocus, instant = false) {
     const ex = getExhibitById(realm);
     const p = getInspectPoseFromExhibit(ex);
     const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
-    posePos = p.pos.clone().add(off);
     poseLook = p.look.clone().add(off);
+    posePos = (mobile && realm === 'atlas')
+      ? poseLook.clone().add(p.pos.clone().sub(p.look).multiplyScalar(1.28))
+      : p.pos.clone().add(off);
     shopControls.minAzimuthAngle = ex.minYaw;
     shopControls.maxAzimuthAngle = ex.maxYaw;
     shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
     shopControls.maxPolarAngle = Math.min(Math.PI * 0.49, Math.PI * 0.5 - ex.minPitch);
     shopControls.minDistance = ex.minDist;
-    shopControls.maxDistance = ex.maxDist;
+    shopControls.maxDistance = (mobile && realm === 'atlas') ? ex.maxDist * 1.35 : ex.maxDist;
   }
 
   shopControls.setLookAt(
