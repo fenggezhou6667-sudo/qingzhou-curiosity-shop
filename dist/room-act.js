@@ -43,8 +43,8 @@ export const ROOM_REALMS = {
     cueText: '仰望奇点 · 拨动罗盘临「夜河」 →',
     eyebrow: 'REALM III · SINGULARITY',
     title: '掌中黑洞 · 浑天奇点',
-    pos: new THREE.Vector3(0.0, 2.26, 4.10),
-    target: new THREE.Vector3(0.0, 1.98, COMPASS_Z),
+    pos: new THREE.Vector3(0.0, 2.52, 4.45),
+    target: new THREE.Vector3(0.0, 2.18, COMPASS_Z),
     desktopOffset: new THREE.Vector3(0.84, 0.0, 0.0),
     fov: 44
   },
@@ -238,7 +238,7 @@ export function buildRoomAct(dpr = 1) {
         if (vUv.y < ridge) {
           col = mix(vec3(0.008, 0.012, 0.024), col, smoothstep(ridge - 0.02, ridge, vUv.y));
         }
-        col *= mix(1.0, 0.32, clamp(uNightDim, 0.0, 1.0));
+        col *= mix(1.0, 0.10, clamp(uNightDim, 0.0, 1.0));
         gl_FragColor = vec4(col, uOpacity);
         #include <colorspace_fragment>
       }
@@ -472,19 +472,54 @@ export function buildRoomAct(dpr = 1) {
   miniRiverMount.visible = false;
   group.add(miniRiverMount);
 
-  // Real-Time Schwarzschild Gravitational-Lensing Singularity (Phase 3) mounted inside Armillary_Assembly
+  // Real-Time Schwarzschild Gravitational-Lensing Singularity (v4.2 Gargantua) mounted inside Armillary_Assembly
   const singularityMount = new THREE.Group();
   singularityMount.name = 'Mini_Singularity_Mount';
-  singularityMount.position.set(0.0, 1.98, COMPASS_Z);
+  singularityMount.position.set(0.0, 2.18, COMPASS_Z);
   singularityMount.visible = false;
   group.add(singularityMount);
 
   const blackHoleAct = buildBlackHoleAct(dpr);
   singularityMount.add(blackHoleAct.group);
 
-  const singularitySpot = new THREE.PointLight(0xffb462, 0.0, 9.0, 1.5);
-  singularitySpot.position.set(0.0, 2.45, 0.85);
+  const singularitySpot = new THREE.PointLight(0xffa448, 0.0, 10.5, 1.45);
+  singularitySpot.position.set(0.0, 2.75, 0.85);
   group.add(singularitySpot);
+
+  // Glowing Brass Floor-Well Aperture Mist Ring for 3-stage Atlas emergence (Fix #6)
+  const wellIrisMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uIris: { value: 0.0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uIris;
+      varying vec2 vUv;
+      void main() {
+        float d = length((vUv - 0.5) * 2.0);
+        if (d > 1.0 || uIris <= 0.005) discard;
+        float ring = exp(-pow((d - 0.84) * 9.0, 2.0));
+        float pool = smoothstep(0.95, 0.18, d) * 0.45;
+        vec3 col = mix(vec3(0.32, 0.82, 0.72), vec3(0.96, 0.74, 0.36), ring);
+        float alpha = (ring * 0.85 + pool) * uIris;
+        gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const wellIrisMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 3.45), wellIrisMat);
+  wellIrisMesh.rotation.x = -Math.PI * 0.5;
+  wellIrisMesh.position.set(0.0, 0.022, COMPASS_Z);
+  wellIrisMesh.visible = false;
+  group.add(wellIrisMesh);
 
   let singPulse = 0.0;
   function triggerSingularityPulse() {
@@ -725,12 +760,17 @@ export function buildRoomAct(dpr = 1) {
     sealAnimT = 0;
   }
 
-  function update({ elapsed, dt, camera, realm = 'study', focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, prefersReducedMotion }) {
+  let prevSingDeploy = 0.0;
+  let wonderDimSmoothed = 1.0;
+  const _origMatEmissive = new Map();
+
+  function update({ elapsed, dt, camera, realm = 'study', focusedExhibitId, hoveredExhibitId, selectedSampleIdx, namedObjects, materialsByName, atlasFilaments, atlasCityBeacons, prefersReducedMotion }) {
     winSkyMat.uniforms.uTime.value = elapsed;
     canalSkyMat.uniforms.uTime.value = elapsed;
     skylightSkyMat.uniforms.uTime.value = elapsed;
     dustMat.uniforms.uTime.value = elapsed;
     miniCloudMat.uniforms.uTime.value = elapsed;
+    wellIrisMat.uniforms.uTime.value = elapsed;
 
     // 0. Advance 4-Realm Moving Compass House Mechanical Transforms
     const tgt = REALM_MORPH_TARGETS[realm] || REALM_MORPH_TARGETS.study;
@@ -766,10 +806,29 @@ export function buildRoomAct(dpr = 1) {
       if (rightWing) rightWing.position.x = captureBasePos(rightWing).x + 1.72 * morph.deskSplit;
 
       const plinth = namedObjects.get('Compass_Elevator_Plinth');
-      const plinthDrop = -0.94 * (1.0 - morph.atlasLift);
+      const atlasEased = smoothstep(0.04, 1.0, morph.atlasLift);
+      const plinthDrop = -0.98 * (1.0 - atlasEased);
       if (plinth) plinth.position.y = captureBasePos(plinth).y + plinthDrop;
       miniAtlasMount.position.y = 0.94 + plinthDrop;
-      miniAtlasMount.visible = morph.atlasLift > 0.06;
+      miniAtlasMount.visible = morph.atlasLift > 0.05;
+
+      // Floor-well iris glow illuminates strictly during Atlas emergence, staying dark in study, river, and singularity
+      const irisGlow = (realm === 'atlas' || morph.atlasLift > 0.02)
+        ? smoothstep(0.02, 0.42, morph.atlasLift) * (1.0 - smoothstep(0.74, 1.0, morph.atlasLift))
+        : 0.0;
+      wellIrisMat.uniforms.uIris.value = irisGlow;
+      wellIrisMesh.visible = irisGlow > 0.008;
+
+      // Staged illumination: golden filaments & city beacon spires ignite as Atlas locks into place (0.62 -> 1.0)
+      const arcReveal = smoothstep(0.58, 0.98, morph.atlasLift);
+      atlasFilaments?.setReveal?.(arcReveal);
+      if (atlasCityBeacons?.length) {
+        const scBoost = 0.55 + 0.45 * arcReveal;
+        for (let ci = 0; ci < atlasCityBeacons.length; ci++) {
+          const core = atlasCityBeacons[ci];
+          if (core) core.scale.setY(scBoost);
+        }
+      }
 
       const skyL = namedObjects.get('Skylight_Left_Shutter');
       const skyR = namedObjects.get('Skylight_Right_Shutter');
@@ -777,11 +836,15 @@ export function buildRoomAct(dpr = 1) {
       if (skyR) skyR.position.x = captureBasePos(skyR).x + 2.25 * morph.singularityDeploy;
 
       const armAsm = namedObjects.get('Armillary_Assembly');
-      const armDeployY = THREE.MathUtils.lerp(5.15, 1.98, morph.singularityDeploy);
+      const armDeployY = THREE.MathUtils.lerp(5.25, 2.18, morph.singularityDeploy);
       if (armAsm) {
         armAsm.position.y = armDeployY;
         armAsm.visible = morph.singularityDeploy > 0.02;
       }
+      if (prevSingDeploy < 0.45 && morph.singularityDeploy >= 0.45) {
+        triggerSingularityPulse();
+      }
+      prevSingDeploy = morph.singularityDeploy;
       singularityMount.position.y = armDeployY;
       singularityMount.visible = morph.singularityDeploy > 0.08;
       singularityMount.scale.setScalar(Math.max(0.01, smoothstep(0.08, 0.85, morph.singularityDeploy)));
@@ -820,13 +883,44 @@ export function buildRoomAct(dpr = 1) {
     const targetSingLight = isSingularity ? (5.4 + singPulse * 3.5) : 0.0;
     singularitySpot.intensity += (targetSingLight - singularitySpot.intensity) * Math.min(1, dt * 5.0);
 
-    // 1. Dynamic Gallery Spotlights (preserving Moyan paper texture calibration VIS-08!)
+    // 1. Dynamic Gallery Spotlights & Wing Material Dimming (Fix #8: dramatic cosmic darkness in Singularity!)
+    const targetWonderDim = isSingularity ? 0.06 : (realm === 'study' ? 1.0 : 0.42);
+    wonderDimSmoothed += (targetWonderDim - wonderDimSmoothed) * Math.min(1, dt * 4.5);
+    if (materialsByName) {
+      const origMatColor = _origMatEmissive._colors || (_origMatEmissive._colors = new Map());
+      const dimMatNames = [
+        'RoomLampGlow', 'PhotoLightboxGlow', 'EmeraldShade',
+        'PhotoThumbMat_0', 'PhotoThumbMat_1', 'PhotoThumbMat_2', 'RoomJadeGlow'
+      ];
+      for (const mName of dimMatNames) {
+        const mat = materialsByName.get(mName);
+        if (!mat) continue;
+        if (typeof mat.emissiveIntensity === 'number') {
+          if (!_origMatEmissive.has(mName)) _origMatEmissive.set(mName, mat.emissiveIntensity);
+          const floorMult = (mName === 'RoomLampGlow' && isSingularity) ? 0.01 : wonderDimSmoothed;
+          mat.emissiveIntensity = _origMatEmissive.get(mName) * floorMult;
+        }
+        if (mat.color) {
+          if (!origMatColor.has(mName)) origMatColor.set(mName, mat.color.clone());
+          const colorMult = isSingularity
+            ? (mName === 'RoomLampGlow' ? 0.06 : 0.22)
+            : THREE.MathUtils.lerp(0.55, 1.0, wonderDimSmoothed);
+          mat.color.copy(origMatColor.get(mName)).multiplyScalar(colorMult);
+        }
+      }
+      const bookMat = materialsByName.get('BookSpreadMat');
+      if (bookMat && bookMat.color) {
+        const paperLevel = THREE.MathUtils.lerp(0.18, 0.91, wonderDimSmoothed);
+        bookMat.color.setRGB(paperLevel, paperLevel * 0.96, paperLevel * 0.90);
+      }
+    }
+
     for (const ex of ROOM_EXHIBITS) {
       const pt = exhibitLights[ex.id];
       if (!pt) continue;
       let targetInt = ex.id === 'moyan' ? 2.8 : 3.6;
       if (isSingularity) {
-        targetInt = 0.40;
+        targetInt = 0.08;
       } else if (focusedExhibitId) {
         if (focusedExhibitId === ex.id) {
           targetInt = ex.id === 'moyan' ? 3.5 : 5.4;
@@ -835,6 +929,8 @@ export function buildRoomAct(dpr = 1) {
         }
       } else if (hoveredExhibitId === ex.id) {
         targetInt = ex.id === 'moyan' ? 3.3 : 5.0;
+      } else if (realm === 'atlas' && (ex.id === 'photo' || ex.id === 'moyan' || ex.id === 'lab')) {
+        targetInt *= 0.46;
       }
       pt.intensity += (targetInt - pt.intensity) * Math.min(1, dt * 6.5);
     }

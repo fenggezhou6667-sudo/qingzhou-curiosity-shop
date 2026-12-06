@@ -461,38 +461,46 @@ export function buildSunflowerAct(dpr = 1) {
   const HEAD_TILT_X = -0.14;
   const HEAD_CENTER = new THREE.Vector3(0, 1.28, 0.044);
 
-  // 4A. Bowed Stalk + Green Sepal Calyx Cup & Flared Bracts
-  const stemPart = new THREE.CylinderGeometry(0.022, 0.038, 1.27, 6, 5);
-  stemPart.translate(0, 0.635, 0);
+  // 4A. Bowed Stalk + Solid Closed Green Receptacle Neck & Flush Sepal Bracts (zero backface poke-through!)
+  const stemPart = new THREE.CylinderGeometry(0.020, 0.038, 1.21, 6, 5);
+  stemPart.translate(0, 0.605, 0);
   const stemPos = stemPart.attributes.position;
   for (let i = 0; i < stemPos.count; i++) {
-    const t = Math.max(0, Math.min(1, stemPos.getY(i) / 1.27));
-    stemPos.setZ(i, stemPos.getZ(i) + Math.sin(t * Math.PI) * 0.030 + Math.pow(t, 2.2) * 0.026);
+    const t = Math.max(0, Math.min(1, stemPos.getY(i) / 1.21));
+    stemPos.setZ(i, stemPos.getZ(i) + Math.sin(t * Math.PI) * 0.028 + Math.pow(t, 2.2) * 0.018);
   }
   stemPart.computeVertexNormals();
 
-  const calyxCup = new THREE.SphereGeometry(0.135, 12, 6, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52);
-  calyxCup.rotateX(-Math.PI * 0.5); // open rim faces +Z, rounded back faces -Z
-  calyxCup.scale(1.0, 1.0, 0.48);
-  calyxCup.rotateX(HEAD_TILT_X);
-  calyxCup.translate(HEAD_CENTER.x, HEAD_CENTER.y, 0.028);
+  // Tapered green neck collar cupping cleanly from stem top up into receptacle bowl
+  const calyxNeck = new THREE.CylinderGeometry(0.072, 0.022, 0.11, 10, 1);
+  calyxNeck.rotateX(Math.PI * 0.5 + HEAD_TILT_X);
+  calyxNeck.translate(HEAD_CENTER.x, HEAD_CENTER.y - 0.025, -0.015);
+  calyxNeck.computeVertexNormals();
 
-  const calyxGeos = [stemPart, calyxCup];
+  // Closed green receptacle dome (front + rounded back + sealed bottom cap) covering disc/petal roots cleanly
+  const calyxCup = new THREE.SphereGeometry(0.140, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  calyxCup.rotateX(-Math.PI * 0.5);
+  calyxCup.scale(1.0, 1.0, 0.56);
+  calyxCup.rotateX(HEAD_TILT_X);
+  calyxCup.translate(HEAD_CENTER.x, HEAD_CENTER.y, 0.034);
+  calyxCup.computeVertexNormals();
+
+  const calyxGeos = [stemPart, calyxNeck, calyxCup];
   for (let b = 0; b < 8; b++) {
     const ba = (b / 8) * Math.PI * 2 + 0.2;
-    const bract = new THREE.ConeGeometry(0.036, 0.095, 3);
-    bract.scale(1.0, 1.0, 0.28);
-    bract.translate(0, 0.045, 0);
-    bract.rotateX(-0.28);
+    const bract = new THREE.ConeGeometry(0.032, 0.082, 4);
+    bract.scale(1.0, 1.0, 0.30);
+    bract.translate(0, 0.038, 0);
+    bract.rotateX(-0.18);
     bract.rotateZ(ba - Math.PI * 0.5);
-    bract.translate(Math.cos(ba) * 0.095, Math.sin(ba) * 0.095, -0.015);
+    bract.translate(Math.cos(ba) * 0.112, Math.sin(ba) * 0.112, -0.008);
     bract.rotateX(HEAD_TILT_X);
-    bract.translate(HEAD_CENTER.x, HEAD_CENTER.y, 0.028);
+    bract.translate(HEAD_CENTER.x, HEAD_CENTER.y, 0.034);
     bract.computeVertexNormals();
     calyxGeos.push(bract);
   }
   const stemCalyxGeo = mergeIndexedGeos(calyxGeos);
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x253822, roughness: 0.84 });
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x253822, roughness: 0.84, side: THREE.DoubleSide });
   injectBotanicalShader(stemMat, 'stem', 0.13);
 
   // 4B. Convex Domed Botanical Seed Disc with Warm Fibonacci Corona
@@ -698,14 +706,25 @@ export function buildSunflowerAct(dpr = 1) {
   const tintsA = [];
   const tintsB = [];
   const allTransforms = [];
+  const nearCoords = [];
   const tintPalette = [0xffe7b8, 0xf2c986, 0xe8b572, 0xdca064, 0xf6d89c];
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < 3600 && allTransforms.length < 1900; i++) {
+  for (let i = 0; i < 4200 && allTransforms.length < 1900; i++) {
     const z = 12.2 - Math.pow(rand(), 0.84) * 39.0;
     const x = (rand() - 0.5) * (36 + Math.max(0, -z) * 1.48);
     const dp = Math.abs(x - pathCenterX(z));
     if (dp < 1.38 + rand() * 0.42) continue;
     if (z < -13.2 && Math.abs(x) < 5.2) continue;
+    if (z > -16.0) {
+      let tooClose = false;
+      for (let k = nearCoords.length - 1; k >= 0; k--) {
+        const dx = x - nearCoords[k][0];
+        const dz = z - nearCoords[k][1];
+        if (dx * dx + dz * dz < 0.21) { tooClose = true; break; }
+      }
+      if (tooClose) continue;
+      nearCoords.push([x, z]);
+    }
     const y = groundY(x, z);
     const sc = dp < 2.2 ? (0.56 + rand() * 0.36) : (0.76 + rand() * 0.56);
     dummy.position.set(x, y - 0.05, z);

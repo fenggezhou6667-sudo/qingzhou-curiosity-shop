@@ -528,12 +528,38 @@ def build_split_compass_desk():
     right_wing = make_empty("Desk_Right_Wing", (0, 0, 0))
 
     # Left wing slab (x in [-4.50, 0.0], z in [-1.15, +1.35]) & Right wing slab (x in [0.0, +4.50])
+    def add_half_brass_clasp(part_obj, side_sign):
+        """Beveled semicircular brass inlay strictly in x*side_sign >= 0.006 (zero coplanar Z-fighting!)."""
+        segs = 20
+        ox = side_sign * 0.006
+        y0, y1 = 1.0505, 1.0565
+        r_bot, r_top = 0.168, 0.158
+        pts = [w(ox, y0, COMPASS_Z), w(ox, y1, COMPASS_Z)]
+        for i in range(segs + 1):
+            a = -pi * 0.5 + pi * (i / segs) if side_sign > 0 else pi * 0.5 + pi * (i / segs)
+            pts.append(w(ox + cos(a) * r_bot, y0, COMPASS_Z + sin(a) * r_bot))
+            pts.append(w(ox + cos(a) * r_top, y1, COMPASS_Z + sin(a) * r_top))
+        faces = []
+        for i in range(segs):
+            b0, t0 = 2 + i * 2, 3 + i * 2
+            b1, t1 = 2 + (i + 1) * 2, 3 + (i + 1) * 2
+            faces.append((1, t1, t0))      # top cap
+            faces.append((b0, b1, t1, t0)) # beveled outer rim
+            faces.append((0, b0, b1))      # bottom cap
+        # Close flat inner seam along x = ox cleanly
+        bf, tf = 2, 3
+        bl, tl = 2 + segs * 2, 3 + segs * 2
+        faces.append((0, tl, tf, 1))
+        faces.append((0, bf, tf))
+        faces.append((0, tl, bl))
+        part_obj.mesh(pts, faces, "cfa25f", 0.0, smooth=False)
+
     l_top = Part("Desk_Left_Top", left_wing, mat_desk_top)
     l_frm = Part("Desk_Left_Frame", left_wing, mat_wood)
     l_brs = Part("Desk_Left_Brass", left_wing, mat_brass)
     l_top.box_t((-2.25, 1.005, 0.10), (2.25, 0.045, 1.25), "64422c", 0.01, uv_top=True, uv_repeat=(2.0, 1.1))
     l_frm.box_t((-2.28, 0.89, 0.10), (2.12, 0.08, 1.12), "3b2419", 0.02)
-    l_brs.lathe_t((-0.02, 1.049, COMPASS_Z), [(0.0, 0.18), (0.003, 0.18)], 32, "cfa25f", 0.01, smooth=True)
+    add_half_brass_clasp(l_brs, -1.0)
     l_brs.box_t((-0.14, 0.90, 1.23), (0.08, 0.02, 0.015), "d4a762", 0.01)
     for lx in (-4.18, -1.96):
         for lz in (-0.88, 1.18):
@@ -545,7 +571,7 @@ def build_split_compass_desk():
     r_brs = Part("Desk_Right_Brass", right_wing, mat_brass)
     r_top.box_t((+2.25, 1.005, 0.10), (2.25, 0.045, 1.25), "64422c", 0.01, uv_top=True, uv_repeat=(2.0, 1.1))
     r_frm.box_t((+2.28, 0.89, 0.10), (2.12, 0.08, 1.12), "3b2419", 0.02)
-    r_brs.lathe_t((+0.02, 1.049, COMPASS_Z), [(0.0, 0.18), (0.003, 0.18)], 32, "cfa25f", 0.01, smooth=True)
+    add_half_brass_clasp(r_brs, +1.0)
     r_brs.box_t((+0.14, 0.90, 1.23), (0.08, 0.02, 0.015), "d4a762", 0.01)
     for lx in (1.96, 4.18):
         for lz in (-0.88, 1.18):
@@ -813,24 +839,20 @@ def build_observatory_assembly():
             sh_b.box_t((sx, SKYLIGHT_Y - 0.085, rz), (1.06, 0.016, 0.024), "b88c4e", 0.01)
         sh_b.box_t((sx - side * 1.08, SKYLIGHT_Y - 0.085, COMPASS_Z), (0.028, 0.022, 1.66), "cfa25f", 0.01)
 
-    # Deployable 3-Tier Sculpted Brass Armillary Assembly centered at (0.0, 1.98, COMPASS_Z)
-    arm_y = 1.98
+    # Deployable 2-Ring Sleek Wide Brass Armillary Assembly centered at (0.0, 2.18, COMPASS_Z)
+    arm_y = 2.18
     arm_root = make_empty("Armillary_Assembly", (0.0, arm_y, COMPASS_Z))
     make_empty("Armillary_Mount_Socket", (0.0, arm_y, COMPASS_Z), arm_root)
 
     crown = Part("Armillary_Crown_Suspension", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    crown.rod_t((0.0, arm_y + 1.06, COMPASS_Z), (0.0, arm_y + 3.45, COMPASS_Z), 0.028, 0.036, "b88c4e", 10)
-    crown.lathe_t((0.0, arm_y + 1.04, COMPASS_Z), [(0.0, 0.14), (0.06, 0.18), (0.14, 0.08), (0.20, 0.04)], 20, "d4a762")
+    crown.rod_t((0.0, arm_y + 1.54, COMPASS_Z), (0.0, arm_y + 4.08, COMPASS_Z), 0.022, 0.030, "b88c4e", 10)
+    crown.lathe_t((0.0, arm_y + 1.52, COMPASS_Z), [(0.0, 0.12), (0.06, 0.16), (0.14, 0.07), (0.20, 0.03)], 20, "d4a762")
 
     ring_o = Part("Armillary_Outer_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.06, 0.024, 64, 10, "d6a964", tilt_x=0.12)
-    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.06, 0.018, 64, 8, "b88c4e", tilt_x=pi * 0.5)
-
-    ring_m = Part("Armillary_Mid_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    ring_m.torus_t((0.0, arm_y, COMPASS_Z), 0.90, 0.020, 56, 10, "cfa25f", tilt_x=0.68, tilt_z=0.35)
+    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.54, 0.017, 72, 10, "d6a964", tilt_x=0.14)
 
     ring_i = Part("Armillary_Inner_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    ring_i.torus_t((0.0, arm_y, COMPASS_Z), 0.74, 0.016, 48, 8, "e2b770", tilt_y=0.72, tilt_x=0.45)
+    ring_i.torus_t((0.0, arm_y, COMPASS_Z), 1.38, 0.014, 64, 10, "e2b770", tilt_x=1.18, tilt_z=0.38)
 
 
 # =============================================================================

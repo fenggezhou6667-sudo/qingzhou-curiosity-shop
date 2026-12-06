@@ -10,13 +10,13 @@
 | 项目属性 | 当前基线信息 |
 | :--- | :--- |
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
-| **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（已推送至 `origin/main`） |
-| **最近线上提交** | `c766ac3`（`v3.x` 四阶段收官版） |
-| **当前本地基线** | **v4.1 视觉专项精修本地验收通过**（线上已发布 `v4.0` 至 `8ec1d8a`；本地待确认推送：黑洞去摩尔纹 + 相机真中心自转 + 舆图去悬空平滑 + 羽状喷泉垂柳 + 统一深夜墨蓝光影 + 四层锐脊晚霞远山，`v41-01..07` 全部验图通过） |
+| **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（上次推送至 `origin/main` 为 `282f0f3`） |
+| **最近线上提交** | `282f0f3`（`v4.1` 视觉专项精修版） |
+| **当前本地基线** | **v4.2 综合体验精修与 *Interstellar* Gargantua 暖烈金橙黑洞本地验收通过**（向日葵闭合萼片 + 深夜玄关推门 + 去中缝铜扣闪烁 + 墨盐竖排书题 + 防穿屋顶钳位 + 山河真水平切面地井出场 + 双大金环浑天仪 + 奇点暗幕静默壁灯 + `6×` 宽黑体金橙 Gargantua 黑洞；`v42-01..07` 与 `verify-v4-2.mjs` 零报错通过，待用户确认推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
-| **下阶段定位** | **v4.1 质感精修待确认推送**：已根治用户实测指出的 7 项视觉细节问题并本地提交，等待用户验收后 `git push` 更新线上 |
+| **下阶段定位** | **v4.2 综合精修待确认推送**：已解决全部 9 项实测反馈与尺度标定并完成本地无头校验，等待用户审阅截图后确认 `git push` 更新线上 |
 
 ---
 
@@ -83,7 +83,8 @@
 | **Phase 3**<br>实时引力透镜黑洞奇点 | 开发 `blackhole-act.js` 挂接浑天环中央，支持 360° 光线畸变观察、多普勒蓝/红移切换与「投入星尘」测地线吞噬互动 | `oseiskar/black-hole`（Schwarzschild ODE 光线步进）<br>`rmarchet/blackhole-ts`（吸积盘与相对论多普勒） | `ARCH-01`, `VIS-04` | **已完成并本地提交**（`4923d61`） |
 | **Phase 4**<br>真中国 DEM 舆图 + 真 FBM/倒影夜河 | 抓取真实中国区高程瓦片烘焙 2K 青绿贴图/法线重造 `china-atlas.glb`；用真平面倒影+各向异性 FBM 水波重做夜河并精修多层江南垂柳 | AWS `elevation-tiles-prod` Terrarium DEM<br>Three.js 平面镜折射原理 + Lengyel 斜裁剪 + 各向异性域扭曲 FBM | `VIS-05`, `VIS-06`, `VIS-07`, `VIS-10` | **已完成并本地提交**（`5c6f688`） |
 | **Phase 5**<br>情感动线收官、双端校验与独立终审 | 清理旧文案并完善《关于》扉页；新增 `#btn-compass-dial` 拨盘、推门摇铃音效、檐下黑猫交互伸腰/呼噜与三句耳语、`1/2/3/4` 键盘切境；补齐门禁五指出的 `390×844` 竖屏文房全景/山河外圈构图留白（P2）并通过全量双端验图与独立审美终审（`96/100`，零 P0/P1）后推送上线 | 本地自动化 CDP 门禁套件 + 独立浏览器审美子代理（`http://127.0.0.1:8786/` 零报错通过） | `ARCH-02`, `PROC-01`, `PROC-02`, `UI-05` | **已完成并已推送（`8ec1d8a`）** |
-| **v4.1 精修**<br>七项实机视觉质感打磨 | ① 黑洞双层有限旋度去 `t=180s` 摩尔纹；② `setFocalOffset` 消除偏轴旋转并放宽阻尼视角；③ 2 遍高山平滑 + 自动水密崖壁裙边消除青藏悬空；④ 无伞盖 7 簇羽状喷泉垂柳 + 花岗岩树池；⑤ 统一深墨靛蓝星夜窗景与夜景明暗对比；⑥ 4 层 320 段锐脊分形暮色远山 | Bounded-Twist Keplerian Flow<br>`camera-controls.setFocalOffset`<br>Half-Edge Watertight Cliff Skirt | `VIS-05`, `VIS-10`, `ARCH-02` | **已完成并本地验收（`v41-01..07`，待确认推送）** |
+| **v4.1 精修**<br>七项实机视觉质感打磨 | ① 黑洞双层有限旋度去 `t=180s` 摩尔纹；② `setFocalOffset` 消除偏轴旋转并放宽阻尼视角；③ 2 遍高山平滑 + 自动水密崖壁裙边消除青藏悬空；④ 无伞盖 7 簇羽状喷泉垂柳 + 花岗岩树池；⑤ 统一深墨靛蓝星夜窗景与夜景明暗对比；⑥ 4 层 320 段锐脊分形暮色远山 | Bounded-Twist Keplerian Flow<br>`camera-controls.setFocalOffset`<br>Half-Edge Watertight Cliff Skirt | `VIS-05`, `VIS-10`, `ARCH-02` | **已完成并已推送（`282f0f3`）** |
+| **v4.2 综合精修**<br>九项瑕疵清零与 Gargantua 黑洞 | ① `sunflower-act.js` 闭合萼片去穿模；② `transition-compositor.js` Mode 3 深夜玄关过渡；③ `build_curiosity_room.py` 半圆退让铜扣根除分合闪面 + Blender 4.2.9 LTS 重烘双套 Lightmap；④ `unified.js` 墨盐去《》竖排括弧 + 房内相机防穿屋顶钳位 + 舆图 `atlasFloorClip` 水平切面出场；⑤ `arm_y=2.18` 双大外环去横梁挡视界；⑥ `room-act.js` 地井虹膜光环严格门控 + `RoomLampGlow` 奇点熄灯压暗；⑦ `blackhole-act.js` `R_WORLD=1.32 / 6×` 暖烈金橙 Gargantua 黑洞与多普勒双光子环 | Schwarzschild 96-Step Verlet Raytracer<br>Blackbody Gold-Orange Accretion + Doppler Beaming<br>Real Clipping Plane (`atlasFloorClip`)<br>Dual Color/Emissive Gallery Dimming | `ARCH-01`, `ARCH-02`, `VIS-04`, `VIS-05`, `VIS-11`, `UI-01` | **已完成并本地提交（`v42-01..07` 与 20 帧零 GL 报错验通过，待确认推送）** |
 
 ---
 

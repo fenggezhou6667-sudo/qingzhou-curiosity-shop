@@ -45,6 +45,7 @@ import {
   playBrassDialSound,
   playDoorBellSound,
   playCatPurrSound,
+  playSingularityHumSound,
   getSealsMap,
   togglePoemSeal
 } from './shop-data.js';
@@ -279,7 +280,12 @@ function updateBookMoyanTexture() {
         y += stepY;
       }
     };
-    drawVert(`《${poem.title}》`, 948, 128, 46, 'bold 38px "Noto Serif SC", "Songti SC", serif', '#1a1410');
+    const cleanVertTitle = String(poem.title || '')
+      .replaceAll('（', '︵')
+      .replaceAll('）', '︶')
+      .replaceAll('(', '︵')
+      .replaceAll(')', '︶');
+    drawVert(cleanVertTitle, 948, 128, 46, 'bold 38px "Noto Serif SC", "Songti SC", serif', '#1a1410');
     drawVert(`${poem.id} · ${poem.date || ''}${poem.place ? ` · ${poem.place}` : ''}`, 878, 140, 30, '22px "Noto Serif SC", serif', '#7c4c34');
 
     const lines = (poem.body || []).flatMap((st) => st.split('\n')).filter((l) => l.trim());
@@ -490,6 +496,7 @@ function ensureRoomLoaded() {
     atlasNormal.flipY = false;
     atlasNormal.anisotropy = 8;
     atlasNormal.needsUpdate = true;
+    const atlasFloorClip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.02)];
     const atlasMineralMat = new THREE.MeshStandardMaterial({
       name: 'AtlasMineralJade',
       color: 0xffffff,
@@ -498,7 +505,8 @@ function ensureRoomLoaded() {
       normalScale: new THREE.Vector2(0.85, -0.85),
       roughness: 0.52,
       metalness: 0.05,
-      vertexColors: false
+      vertexColors: false,
+      clippingPlanes: atlasFloorClip
     });
     roomAct.group.add(roomGltf.scene);
     roomAct.applyRoomDualLightmaps?.(roomGltf.scene, warmLm, obsLm);
@@ -559,6 +567,11 @@ function ensureRoomLoaded() {
         } else if (obj.name === 'China_Mainland_Relief_0' || obj.name === 'China_Hainan_Relief_0' || obj.name === 'China_Taiwan_Relief_0') {
           obj.material = atlasMineralMat;
         } else {
+          if (obj.material && obj.material.clone) {
+            obj.material = obj.material.clone();
+            obj.material.clippingPlanes = atlasFloorClip;
+            obj.material.needsUpdate = true;
+          }
           const coreMatch = obj.name.match(/^City_Beacon_(Core|Base)_(\d+)$/);
           if (coreMatch) {
             const idx = parseInt(coreMatch[2], 10);
@@ -1038,10 +1051,10 @@ function configureShopControls(realm, studyFocus, instant = false) {
       focalOffsetX = 0.0;
       shopControls.minAzimuthAngle = -0.62;
       shopControls.maxAzimuthAngle = 0.62;
-      shopControls.minPolarAngle = 0.68;
+      shopControls.minPolarAngle = 0.78;
       shopControls.maxPolarAngle = 1.48;
       shopControls.minDistance = 3.8;
-      shopControls.maxDistance = mobile ? 12.2 : 10.8;
+      shopControls.maxDistance = mobile ? 11.2 : 9.4;
     }
   } else if (realm === 'singularity') {
     const rm = ROOM_REALMS.singularity;
@@ -1050,10 +1063,10 @@ function configureShopControls(realm, studyFocus, instant = false) {
     focalOffsetX = mobile ? 0.0 : 0.62;
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
-    shopControls.minPolarAngle = 0.15;
-    shopControls.maxPolarAngle = 1.65;
-    shopControls.minDistance = 1.45;
-    shopControls.maxDistance = 5.2;
+    shopControls.minPolarAngle = 0.34;
+    shopControls.maxPolarAngle = 1.62;
+    shopControls.minDistance = 1.85;
+    shopControls.maxDistance = 4.9;
   } else if (realm === 'river') {
     const rm = ROOM_REALMS.river;
     posePos = rm.pos.clone();
@@ -1061,10 +1074,10 @@ function configureShopControls(realm, studyFocus, instant = false) {
     focalOffsetX = mobile ? 0.0 : 0.30;
     shopControls.minAzimuthAngle = -0.42;
     shopControls.maxAzimuthAngle = 0.42;
-    shopControls.minPolarAngle = 0.82;
+    shopControls.minPolarAngle = 0.86;
     shopControls.maxPolarAngle = 1.48;
     shopControls.minDistance = 3.6;
-    shopControls.maxDistance = 7.6;
+    shopControls.maxDistance = 7.4;
   } else {
     const ex = getExhibitById(realm);
     const p = getInspectPoseFromExhibit(ex);
@@ -1075,10 +1088,10 @@ function configureShopControls(realm, studyFocus, instant = false) {
     focalOffsetX = mobile ? 0.0 : 0.78;
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
-    shopControls.minPolarAngle = 0.18;
+    shopControls.minPolarAngle = 0.28;
     shopControls.maxPolarAngle = 1.38;
     shopControls.minDistance = 1.45;
-    shopControls.maxDistance = (mobile && realm === 'atlas') ? 6.0 : 5.4;
+    shopControls.maxDistance = (mobile && realm === 'atlas') ? 5.6 : 4.8;
   }
 
   shopControls.setFocalOffset(focalOffsetX, 0, 0, !instant);
@@ -1114,7 +1127,10 @@ function setRealm(realm, instant = false) {
   if (realm !== 'study') state.studyFocus = null;
   if (instant) roomAct.snapMorphToRealm?.(realm);
   document.activeElement?.blur?.();
-  if (!instant) playChimeSound();
+  if (!instant) {
+    if (realm === 'singularity') playSingularityHumSound();
+    else playChimeSound();
+  }
   applyActAtmosphere(state.act, state.realm);
   setCameraFov(getActBaseFov(state.act, state.realm, state.studyFocus));
   if (state.act === 'shop') {
@@ -1136,7 +1152,10 @@ function focusStudyItem(itemId, instant = false) {
     state.realm = 'study';
     state.studyFocus = itemId;
     document.activeElement?.blur?.();
-    if (!instant) playChimeSound();
+    if (!instant) {
+    if (realm === 'singularity') playSingularityHumSound();
+    else playChimeSound();
+  }
     setDeckCollapsed(isCompactMobile());
   }
   applyActAtmosphere('shop', 'study');
@@ -1543,6 +1562,9 @@ function updateActiveWorldSimulations(elapsed, dt) {
       hoveredExhibitId: state.hoveredExhibit,
       selectedSampleIdx: state.selectedSampleIdx,
       namedObjects,
+      materialsByName,
+      atlasFilaments,
+      atlasCityBeacons,
       prefersReducedMotion
     });
     for (const u of customShaderUniforms) u.value = elapsed;
@@ -1824,6 +1846,10 @@ function animate() {
       !document.getElementById('ink-atlas')?.hidden;
     shopControls.enabled = !modalOpen;
     shopControls.update(dt);
+    // Hard room bounding-box guard preventing zoom/pitch from breaching ceiling or studio walls (Fix #5)
+    camera.position.x = clamp(camera.position.x, -7.2, 7.2);
+    camera.position.y = clamp(camera.position.y, 0.45, 5.55);
+    camera.position.z = clamp(camera.position.z, -4.8, 9.8);
     camPos.copy(camera.position);
     shopControls.getTarget(camLook);
   }
@@ -1961,7 +1987,7 @@ window.__qzSetSingularityMacro = async (enabled = true) => {
   setRealm('singularity', true);
   if (enabled) {
     shopControls.setFocalOffset(0, 0, 0, false);
-    shopControls.setLookAt(0.0, 2.08, 2.02, 0.0, 1.98, 0.35, false);
+    shopControls.setLookAt(0.0, 2.34, 3.05, 0.0, 2.18, 0.35, false);
     shopControls.update(0.1);
     camPos.copy(camera.position);
     shopControls.getTarget(camLook);

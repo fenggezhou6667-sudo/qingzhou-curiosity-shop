@@ -169,6 +169,11 @@ export const playWaterSplashSound = () => { playTone(528, 0.55, 'sine', 0.045); 
 export const playBrassDialSound = () => { playTone(312, 0.18, 'triangle', 0.055); setTimeout(() => playTone(624, 0.24, 'sine', 0.035), 55); };
 export const playDoorBellSound = () => { playTone(784, 0.52, 'sine', 0.05); setTimeout(() => playTone(1046.5, 0.68, 'sine', 0.038), 110); };
 export const playCatPurrSound = () => { playTone(148, 0.28, 'sine', 0.035); setTimeout(() => playTone(587, 0.32, 'triangle', 0.032), 75); };
+export const playSingularityHumSound = () => {
+  playTone(65.4, 1.35, 'sine', 0.055);
+  playTone(98.0, 1.25, 'triangle', 0.032);
+  setTimeout(() => playTone(196.0, 0.95, 'sine', 0.022), 140);
+};
 
 /* ---------- Local Storage Helpers ---------- */
 const lsGet = (k, fallback) => {

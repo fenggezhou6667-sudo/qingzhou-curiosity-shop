@@ -241,16 +241,16 @@ export function createTransitionCompositor(renderer, width = window.innerWidth, 
           );
           col += hi * (uBloomBoost * 0.40) * (1.0 - warmGate * peak * 0.75);
 
-          // Subtle ink-indigo (or soft warm amber) peripheral vignette breath
+          // Subtle deep midnight-indigo peripheral vignette breath harmonizing with nocturnal house
           float vigMask = smoothstep(0.18, 0.92, dCenter);
-          vec3 inkCol = mix(vec3(0.03, 0.04, 0.09), vec3(0.18, 0.11, 0.06), clamp(uWarmTint, 0.0, 1.0));
+          vec3 inkCol = mix(vec3(0.018, 0.026, 0.056), vec3(0.030, 0.038, 0.070), clamp(uWarmTint, 0.0, 1.0));
           float breath = pow(max(1e-5, peak), 1.15);
-          col = mix(col, inkCol, vigMask * breath * 0.54 * uIntensity);
-          col *= 1.0 - breath * 0.16 * uIntensity;
+          col = mix(col, inkCol, vigMask * breath * 0.56 * uIntensity);
+          col *= 1.0 - breath * 0.18 * uIntensity;
 
-          // Warm-espresso defocused threshold vestibule shadow dip during doorway crossing (VIS-09)
-          vec3 compCol = col / (1.0 + col * 0.45 * warmGate);
-          vec3 vestibule = vec3(0.065, 0.042, 0.028);
+          // Deep midnight-indigo threshold vestibule shadow dip during doorway crossing
+          vec3 compCol = col / (1.0 + col * 0.35 * warmGate);
+          vec3 vestibule = vec3(0.018, 0.024, 0.044);
           col = mix(compCol, vestibule, pow(max(1e-5, peak), 0.78) * 0.96 * uIntensity * warmGate);
         }
 

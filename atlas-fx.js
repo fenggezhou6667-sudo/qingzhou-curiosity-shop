@@ -239,7 +239,8 @@ export function buildAtlasGoldenFilaments(cityPositions, placesMeta, timeUniform
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uEdgeEmph: { value: edgeEmph }
+      uEdgeEmph: { value: edgeEmph },
+      uReveal: { value: 1.0 }
     },
     vertexShader: `
       attribute float aT;
@@ -261,6 +262,7 @@ export function buildAtlasGoldenFilaments(cityPositions, placesMeta, timeUniform
     fragmentShader: `
       uniform float uTime;
       uniform float uEdgeEmph[${edgeCount}];
+      uniform float uReveal;
       varying float vT;
       varying float vPhase;
       varying float vEdgeIdx;
@@ -286,7 +288,7 @@ export function buildAtlasGoldenFilaments(cityPositions, placesMeta, timeUniform
 
         float baseAlpha = 0.24 * emph;
         float sparkAlpha = 0.58 * pulse * max(0.35, emph);
-        float alpha = (baseAlpha + sparkAlpha) * endFade * vRim;
+        float alpha = (baseAlpha + sparkAlpha) * endFade * vRim * clamp(uReveal, 0.0, 1.0);
         if (alpha < 0.008) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -320,5 +322,10 @@ export function buildAtlasGoldenFilaments(cityPositions, placesMeta, timeUniform
     }
   }
 
-  return { group, updateEmphasis };
+  function setReveal(val = 1.0) {
+    mat.uniforms.uReveal.value = Math.max(0.0, Math.min(1.0, val));
+    group.visible = mat.uniforms.uReveal.value > 0.01;
+  }
+
+  return { group, updateEmphasis, setReveal };
 }
