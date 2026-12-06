@@ -99,9 +99,8 @@ def make_named_mat(name, hexcolor, metallic=0.0, roughness=0.4, glow_hex=None, g
 
 mat_mineral = make_pigment_mat("AtlasMineralJade", metallic=0.05, roughness=0.54)
 mat_sea = make_pigment_mat("AtlasSeaBasin", metallic=0.14, roughness=0.38)
-mat_southsea_lapis = make_pigment_mat("AtlasSouthSeaBasin", metallic=0.14, roughness=0.34)
-mat_southsea_jade = make_pigment_mat("AtlasSouthSeaJade", metallic=0.08, roughness=0.42)
-mat_vermilion_seal = make_named_mat("AtlasVermilionSeal", "b82b1e", roughness=0.36, glow_hex="d93c26", glow=0.25)
+mat_southsea_lapis = make_pigment_mat("AtlasSouthSeaBasin", metallic=0.14, roughness=0.36)
+mat_southsea_jade = make_pigment_mat("AtlasSouthSeaJade", metallic=0.06, roughness=0.45)
 mat_brass = make_pigment_mat("ChinaGoldRim", metallic=0.86, roughness=0.28)
 mat_bronze = make_pigment_mat("AtlasDarkBronze", metallic=0.62, roughness=0.46)
 mat_river_main = make_named_mat("AtlasRiverFlowMat", "6cf2db", metallic=0.1, roughness=0.2, glow_hex="7ef7e4", glow=1.6)
@@ -854,8 +853,8 @@ def build_city_beacons():
         glow.lathe_t((tx, by + h_stem, tz), [(0, 0.052), (0.11, 0.105 if is_major else 0.088), (0.28, 0.018)], 8, "ffd68a" if is_major else "8ae8d2", smooth=False)
 
 
-def build_south_china_sea_inset_and_seal():
-    """Add canonical Southeast South China Sea gilt-gold inset frame (with 10-dash boundary & 4 island groups), Diaoyu Islands, and a warm vermilion lacquer chop seal."""
+def build_south_china_sea_inset():
+    """Add museum-grade southeastern South China Sea gilt-gold hairline inset frame (with 10-dash boundary & flat jade reefs) plus Diaoyu Islands."""
     y_sea = ATLAS_CY - 0.52
 
     def add_box(part, cx, cy, cz, hx, hy, hz, col):
@@ -887,54 +886,51 @@ def build_south_china_sea_inset_and_seal():
         ]
         part.mesh(pts, faces, col, smooth=False)
 
-    # 1. Southeastern Gilt-Gold South China Sea Inset Frame (well inside r=15.6 sea basin, east of Taiwan/Hainan)
-    icx, icz = 10.35, ATLAS_CZ + 5.95
-    hw, hd = 1.78, 2.48
-    root = make_empty("Atlas_SouthSea_Inset", (icx, y_sea + 0.04, icz))
-    frame = Part("Atlas_SouthSea_Frame", root, mat_brass, origin=w(icx, y_sea + 0.04, icz))
-    basin = Part("Atlas_SouthSea_Basin", root, mat_southsea_lapis, origin=w(icx, y_sea + 0.04, icz))
-    isles = Part("Atlas_SouthSea_Islands", root, mat_southsea_jade, origin=w(icx, y_sea + 0.04, icz))
-    dashes = Part("Atlas_SouthSea_DashLine", root, mat_brass, origin=w(icx, y_sea + 0.04, icz))
+    # Flush Southeastern Gilt-Gold Hairline Inset Frame (compact inside r=15.4 sea basin, clear of Taiwan & Diaoyu)
+    icx, icz = 10.65, ATLAS_CZ + 6.75
+    hw, hd = 1.56, 2.18
+    root = make_empty("Atlas_SouthSea_Inset", (icx, y_sea + 0.01, icz))
+    frame = Part("Atlas_SouthSea_Frame", root, mat_brass, origin=w(icx, y_sea + 0.01, icz))
+    basin = Part("Atlas_SouthSea_Basin", root, mat_southsea_lapis, origin=w(icx, y_sea + 0.01, icz))
+    isles = Part("Atlas_SouthSea_Islands", root, mat_southsea_jade, origin=w(icx, y_sea + 0.01, icz))
+    dashes = Part("Atlas_SouthSea_DashLine", root, mat_brass, origin=w(icx, y_sea + 0.01, icz))
 
-    # Deeper lapis sea plate + outer double gilt-gold bevel border
-    add_box(basin, icx, y_sea + 0.06, icz, hw, 0.035, hd, "0e283b")
-    bar_t = 0.085
-    bar_h = 0.065
-    add_box(frame, icx, y_sea + 0.085, icz - hd - bar_t * 0.5, hw + bar_t, bar_h, bar_t, "e2bb70")
-    add_box(frame, icx, y_sea + 0.085, icz + hd + bar_t * 0.5, hw + bar_t, bar_h, bar_t, "e2bb70")
-    add_box(frame, icx - hw - bar_t * 0.5, y_sea + 0.085, icz, bar_t, bar_h, hd + bar_t, "d4a762")
-    add_box(frame, icx + hw + bar_t * 0.5, y_sea + 0.085, icz, bar_t, bar_h, hd + bar_t, "d4a762")
+    # Ultra-thin deep azure sea inlay + sleek gilt-gold hairline border (flush on water!)
+    add_box(basin, icx, y_sea + 0.008, icz, hw, 0.006, hd, "102b3a")
+    bar_t = 0.036
+    bar_h = 0.016
+    add_box(frame, icx, y_sea + 0.018, icz - hd - bar_t * 0.5, hw + bar_t, bar_h, bar_t, "e2bb70")
+    add_box(frame, icx, y_sea + 0.018, icz + hd + bar_t * 0.5, hw + bar_t, bar_h, bar_t, "e2bb70")
+    add_box(frame, icx - hw - bar_t * 0.5, y_sea + 0.018, icz, bar_t, bar_h, hd + bar_t, "d4a762")
+    add_box(frame, icx + hw + bar_t * 0.5, y_sea + 0.018, icz, bar_t, bar_h, hd + bar_t, "d4a762")
 
-    # Project Inset Geographic Lon [105.0..122.5], Lat [2.5..25.8] onto (x, z)
     def inset_xz(lon, lat):
         u = (lon - 105.0) / 17.5
         v = (25.8 - lat) / 23.3
         return icx - hw + 0.14 + u * (2.0 * hw - 0.28), icz - hd + 0.16 + v * (2.0 * hd - 0.32)
 
-    # Top framing corner land anchors (miniature Hainan & Taiwan silhouettes in northwest/northeast corners)
+    # Tiny low-profile jade coastal/island shoals (subtle miniature reliefs, never chunky cylinders)
     h_cx, h_cz = inset_xz(109.7, 19.2)
-    isles.lathe_t((h_cx, y_sea + 0.095, h_cz), [(0, 0.22), (0.04, 0.18), (0.065, 0.05)], 10, "4d9886", smooth=True)
+    isles.lathe_t((h_cx, y_sea + 0.015, h_cz), [(0, 0.12), (0.012, 0.09), (0.022, 0.025)], 10, "499684", smooth=True)
     t_cx, t_cz = inset_xz(121.0, 23.8)
-    isles.lathe_t((t_cx, y_sea + 0.095, t_cz), [(0, 0.15), (0.04, 0.12), (0.065, 0.04)], 8, "4d9886", smooth=True)
+    isles.lathe_t((t_cx, y_sea + 0.015, t_cz), [(0, 0.085), (0.012, 0.06), (0.020, 0.02)], 8, "499684", smooth=True)
 
-    # Dongsha, Xisha, Zhongsha (incl. Huangyan Dao), Nansha archipelagos + Zengmu Ansha
     island_clusters = [
-        (116.7, 20.7, 0.075, 0.055, "6ac6ad"),  # Dongsha
-        (111.8, 16.5, 0.065, 0.055, "6ac6ad"),  # Xisha Yongle
-        (112.4, 16.9, 0.070, 0.060, "74d2b8"),  # Xisha Yongxing
-        (114.5, 15.8, 0.065, 0.050, "68c4aa"),  # Zhongsha
-        (117.8, 15.1, 0.062, 0.055, "74d2b8"),  # Huangyan Dao
-        (114.3, 10.6, 0.068, 0.062, "7cd8be"),  # Nansha North
-        (112.8, 8.9,  0.072, 0.064, "74d2b8"),  # Nansha Mid
-        (115.4, 8.2,  0.065, 0.058, "6ac6ad"),  # Nansha East
-        (111.9, 6.4,  0.060, 0.052, "68c4aa"),  # Nansha South
-        (112.3, 4.0,  0.058, 0.048, "d9b672"),  # Zengmu Ansha gold marker
+        (116.7, 20.7, 0.045, 0.016, "5cb49e"),  # Dongsha
+        (111.8, 16.5, 0.038, 0.016, "5cb49e"),  # Xisha Yongle
+        (112.4, 16.9, 0.042, 0.018, "64c0a8"),  # Xisha Yongxing
+        (114.5, 15.8, 0.038, 0.014, "58b09a"),  # Zhongsha
+        (117.8, 15.1, 0.036, 0.016, "64c0a8"),  # Huangyan Dao
+        (114.3, 10.6, 0.042, 0.018, "6cc6ae"),  # Nansha North
+        (112.8, 8.9,  0.044, 0.018, "64c0a8"),  # Nansha Mid
+        (115.4, 8.2,  0.040, 0.016, "5cb49e"),  # Nansha East
+        (111.9, 6.4,  0.036, 0.014, "58b09a"),  # Nansha South
+        (112.3, 4.0,  0.035, 0.016, "d9b672"),  # Zengmu Ansha
     ]
     for ilon, ilat, rad, h_i, icol in island_clusters:
         ix, iz = inset_xz(ilon, ilat)
-        isles.lathe_t((ix, y_sea + 0.095, iz), [(0, rad), (h_i * 0.65, rad * 0.72), (h_i, rad * 0.18)], 8, icol, smooth=True)
+        isles.lathe_t((ix, y_sea + 0.014, iz), [(0, rad), (h_i * 0.65, rad * 0.68), (h_i, rad * 0.22)], 8, icol, smooth=True)
 
-    # Canonical 10-dash gilt-gold maritime boundary segments around South China Sea
     dash_segments = [
         ((122.0, 22.8), (121.6, 20.8)),
         ((121.1, 19.3), (120.0, 17.5)),
@@ -950,22 +946,13 @@ def build_south_china_sea_inset_and_seal():
     for p0, p1 in dash_segments:
         ax, az = inset_xz(*p0)
         bx, bz = inset_xz(*p1)
-        add_seg_bar(dashes, ax, az, bx, bz, y_sea + 0.092, y_sea + 0.132, 0.042, "f2cc7e")
+        add_seg_bar(dashes, ax, az, bx, bz, y_sea + 0.014, y_sea + 0.028, 0.022, "f2cc7e")
 
-    # 2. Diaoyu Islands northeast of Taiwan (123.47 E, 25.74 N)
-    dx_p, dz_p = project_lonlat(123.47, 25.74)
+    # Delicate Diaoyu Islands northeast of Taiwan (123.6 E, 25.85 N)
+    dx_p, dz_p = project_lonlat(123.60, 25.85)
     dy_isles = Part("China_Diaoyu_Relief", None, mat_mineral)
-    dy_isles.lathe_t((dx_p, ATLAS_CY + 0.05, dz_p), [(0, 0.22), (0.06, 0.16), (0.12, 0.04)], 10, "58ab96", smooth=True)
-    dy_isles.lathe_t((dx_p + 0.28, ATLAS_CY + 0.05, dz_p - 0.08), [(0, 0.14), (0.08, 0.03)], 8, "64b8a2", smooth=True)
-
-    # 3. Warm Vermilion Lacquer Square Chop Seal (朱砂印章) in Southwest Sea Basin
-    sx, sz = -8.65, ATLAS_CZ + 8.65
-    seal_root = make_empty("Atlas_Vermilion_Seal", (sx, y_sea + 0.04, sz))
-    seal_rim = Part("Atlas_Seal_GoldRim", seal_root, mat_brass, origin=w(sx, y_sea + 0.04, sz))
-    seal_body = Part("Atlas_Seal_Vermilion", seal_root, mat_vermilion_seal, origin=w(sx, y_sea + 0.04, sz))
-    add_box(seal_rim, sx, y_sea + 0.06, sz, 0.72, 0.04, 0.72, "d9b26a")
-    add_box(seal_body, sx, y_sea + 0.11, sz, 0.62, 0.035, 0.62, "b82b1e")
-    seal_body.lathe_t((sx, y_sea + 0.145, sz), [(0, 0.24), (0.09, 0.22), (0.16, 0.12), (0.20, 0.04)], 12, "c83424")
+    dy_isles.lathe_t((dx_p, ATLAS_CY + 0.04, dz_p), [(0, 0.078), (0.016, 0.052), (0.028, 0.014)], 10, "4d9886", smooth=True)
+    dy_isles.lathe_t((dx_p + 0.14, ATLAS_CY + 0.04, dz_p - 0.05), [(0, 0.046), (0.020, 0.012)], 8, "5ab098", smooth=True)
 
 
 bake_2k_china_textures()
@@ -973,7 +960,7 @@ build_landmass("China_Mainland_Relief_0", "China_Mainland_Relief_0_Rim", OUTLINE
 build_landmass("China_Hainan_Relief_0", "China_Hainan_Relief_0_Rim", HAINAN_XZ, 36, 28, is_island=True)
 build_landmass("China_Taiwan_Relief_0", "China_Taiwan_Relief_0_Rim", TAIWAN_XZ, 40, 52, is_island=True)
 build_plinth_and_armillary()
-build_south_china_sea_inset_and_seal()
+build_south_china_sea_inset()
 build_rivers()
 build_city_beacons()
 

@@ -12,8 +12,8 @@ export function buildBlackHoleAct(dpr = 1) {
   const group = new THREE.Group();
   group.name = 'QZ_Phase3_Schwarzschild_BlackHole';
 
-  const R_WORLD = 1.44;
-  const R_ENV = 19.5;
+  const R_WORLD = 1.72;
+  const R_ENV = 19.0;
   const TILT_X = 0.25;
   const TILT_Z = -0.11;
   const diskEuler = new THREE.Euler(TILT_X, 0.0, TILT_Z, 'XYZ');
@@ -24,7 +24,11 @@ export function buildBlackHoleAct(dpr = 1) {
     uLocalCamPos: { value: new THREE.Vector3(0.0, 0.34, 4.1) },
     uDoppler: { value: 0.0 },
     uPulse: { value: 0.0 },
-    uPulseR: { value: 16.0 }
+    uPulseR: { value: 16.0 },
+    uSceneBg: { value: null },
+    uHasBg: { value: 0.0 },
+    uViewProj: { value: new THREE.Matrix4() },
+    uCamWorldPos: { value: new THREE.Vector3(0.0, 2.5, 4.65) }
   };
 
   const volumeGeo = new THREE.SphereGeometry(R_WORLD, 72, 54);
@@ -50,11 +54,15 @@ export function buildBlackHoleAct(dpr = 1) {
       uniform float uDoppler;
       uniform float uPulse;
       uniform float uPulseR;
+      uniform sampler2D uSceneBg;
+      uniform float uHasBg;
+      uniform mat4 uViewProj;
+      uniform vec3 uCamWorldPos;
 
       varying vec3 vLocalPos;
 
-      const float R_WORLD = 1.44;
-      const float R_ENV = 19.5;
+      const float R_WORLD = 1.72;
+      const float R_ENV = 19.0;
       const float WORLD_TO_RS = R_ENV / R_WORLD;
 
       float hash21(vec2 p) {
@@ -105,6 +113,14 @@ export function buildBlackHoleAct(dpr = 1) {
         return vec3(v1.x, v1.y * cx - v1.z * sx, v1.y * sx + v1.z * cx);
       }
 
+      // Exact forward transform from disk frame back to world space (+TILT_X -> +TILT_Z)
+      vec3 fromDiskFrame(vec3 v) {
+        float cx = cos(0.25), sx = sin(0.25);
+        vec3 v1 = vec3(v.x, v.y * cx - v.z * sx, v.y * sx + v.z * cx);
+        float cz = cos(-0.11), sz = sin(-0.11);
+        return vec3(v1.x * cz - v1.y * sz, v1.x * sz + v1.y * cz, v1.z);
+      }
+
       // Seam-free high-frequency polar-sheared MHD filaments + dark dust lanes (zero cotton-candy, zero t=180s moire)
       void sampleDiskPlasma(
         vec3 pos,
@@ -130,11 +146,11 @@ export function buildBlackHoleAct(dpr = 1) {
         float strandRaw = mix(0.58 * f1 + 0.42 * f2, 0.44 * f1 + 0.32 * f2 + 0.28 * fineArc, 0.40 + 0.60 * f1);
         float shearStrand = pow(clamp(strandRaw, 0.0, 1.0), 1.48);
 
-        // Smooth gradual outer disk falloff + silky vertical profile
-        float innerHeat = exp(-max(0.0, rHit - 2.18) * 0.44);
-        float radEnv = smoothstep(2.15, 2.70, rHit) * pow(smoothstep(16.5, 5.2, rHit), 1.35);
+        // Smooth monotonic outward falloff (brightest near ISCO & photon collar, tapering softly into warm crimson-amber outer gas)
+        float innerHeat = exp(-max(0.0, rHit - 2.15) * 0.36);
+        float radEnv = smoothstep(2.15, 2.75, rHit) * pow(smoothstep(16.2, 4.2, rHit), 1.65);
         float vertEnv = exp(-heightFrac * heightFrac * 3.6);
-        float iscoCollar = exp(-pow((rHit - 2.40) / 0.28, 2.0));
+        float iscoCollar = exp(-pow((rHit - 2.45) / 0.34, 2.0));
 
         // Turbulent dark absorbing dust streaks breaking bright gold into cinematic filaments
         float dustNoise = fbm3(vec2(uC.x * 2.6 + logR * 13.0, uC.y * 2.6 + 4.1));
@@ -307,13 +323,39 @@ export function buildBlackHoleAct(dpr = 1) {
         vec3 ringTint = mix(vec3(3.15, 2.05, 0.86), vec3(1.45, 2.10, 2.95), uDoppler * 0.52);
         accumCol += ringTint * (ring1 * 2.15 + ring2 * 1.65 + photonAccum * (1.05 + uPulse * 1.25));
 
-        // Gravitational-Lensed Deep Space Rift & Einstein Star Arcs (shields window grid from flattening shadow!)
-        float abyssMask = smoothstep(R_ENV * 0.94, 4.0, impactB) * 0.86;
+        // Real-Time Room Background Gravitational Lensing + Einstein Star Arcs
+        float deflect = length(v - rdOrig);
+        float roomLensAlpha = 0.0;
         if (absorbed < 0.5) {
-          float deflect = length(v - rdOrig);
-          float lensMask = smoothstep(0.05, 0.58, deflect);
+          float lensMask = smoothstep(0.04, 0.55, deflect);
           vec3 lensedBg = sampleLensedStarfield(v, lensMask, deflect);
-          accumCol += transmittance * lensedBg * max(lensMask, abyssMask * 0.25);
+          if (uHasBg > 0.5) {
+            vec3 vWorld = normalize(fromDiskFrame(v));
+            vec3 farPt = uCamWorldPos + vWorld * 10.5;
+            vec4 clipBg = uViewProj * vec4(farPt, 1.0);
+            vec2 rawUv = clipBg.xy / max(0.001, clipBg.w) * 0.5 + 0.5;
+            vec2 centerUv = vec2(0.5);
+            vec2 safeUv = clamp(mix(rawUv, centerUv, 0.02 * step(clipBg.w, 0.05)), vec2(0.008), vec2(0.992));
+            float inView = step(0.05, clipBg.w)
+              * smoothstep(0.0, 0.06, safeUv.x) * (1.0 - smoothstep(0.94, 1.0, safeUv.x))
+              * smoothstep(0.0, 0.06, safeUv.y) * (1.0 - smoothstep(0.94, 1.0, safeUv.y));
+            // Subtle gravitational spectral dispersion + photon magnification along curved light paths
+            vec2 disp = normalize(safeUv - centerUv + vec2(1e-4)) * clamp(deflect * 0.007, 0.0, 0.012);
+            vec3 bgR = texture2D(uSceneBg, clamp(safeUv + disp, vec2(0.004), vec2(0.996))).rgb;
+            vec3 bgG = texture2D(uSceneBg, safeUv).rgb;
+            vec3 bgB = texture2D(uSceneBg, clamp(safeUv - disp, vec2(0.004), vec2(0.996))).rgb;
+            vec3 bentRoom = clamp(vec3(bgR.r, bgG.g, bgB.b), vec3(0.0), vec3(3.4));
+            float einsteinBoost = 1.0 + 0.55 * smoothstep(0.14, 0.90, deflect);
+            bentRoom = mix(lensedBg * 0.65, bentRoom * einsteinBoost, inView);
+            // Seamless boundary-free lensing blend: 0 outside 80% sphere radius so ZERO glass-marble outline ever appears!
+            float sphereInterior = pow(smoothstep(R_ENV * 0.80, R_ENV * 0.38, impactB), 1.45);
+            float roomVis = smoothstep(0.09, 0.42, deflect) * sphereInterior;
+            accumCol += transmittance * (bentRoom + lensedBg * smoothstep(0.32, 0.85, deflect) * 0.55) * roomVis;
+            roomLensAlpha = roomVis;
+          } else {
+            accumCol += transmittance * lensedBg * lensMask;
+            roomLensAlpha = lensMask * 0.6;
+          }
         }
 
         // Pure Pitch-Black Event Horizon Silhouette
@@ -322,8 +364,8 @@ export function buildBlackHoleAct(dpr = 1) {
         }
 
         float lum = dot(accumCol, vec3(0.299, 0.587, 0.114));
-        float diskAlpha = clamp(max(1.0 - transmittance, lum * 1.15), 0.0, 1.0);
-        float finalAlpha = max(absorbed, max(diskAlpha, abyssMask)) * edgeFade;
+        float diskAlpha = clamp(max(1.0 - transmittance, lum * 1.10), 0.0, 1.0);
+        float finalAlpha = max(absorbed, max(diskAlpha, roomLensAlpha)) * edgeFade;
 
         vec3 finalCol = clamp(accumCol, vec3(0.0), vec3(4.8));
         if (finalAlpha < 0.004) discard;
@@ -376,7 +418,7 @@ export function buildBlackHoleAct(dpr = 1) {
       }
     `
   });
-  const coronaMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.85, 3.85), coronaMat);
+  const coronaMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), coronaMat);
   coronaMesh.name = 'BlackHole_Corona';
   coronaMesh.renderOrder = 2;
   group.add(coronaMesh);
@@ -398,7 +440,7 @@ export function buildBlackHoleAct(dpr = 1) {
     const isBurst = i >= 24;
     particles.push({
       isBurst,
-      r: isBurst ? 1.38 : (0.68 + rand() * 0.68),
+      r: isBurst ? 1.62 : (0.82 + rand() * 0.78),
       theta: rand() * Math.PI * 2,
       yOff: (rand() - 0.5) * 0.036,
       speed: 0.8 + rand() * 0.5,
@@ -435,7 +477,7 @@ export function buildBlackHoleAct(dpr = 1) {
         vec4 centerMv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         // Hide particles projected inside the dark Event Horizon shadow disc!
         float screenRad = length(mv.xy - centerMv.xy);
-        float shadowGuard = smoothstep(0.24, 0.36, screenRad);
+        float shadowGuard = smoothstep(0.30, 0.44, screenRad);
         vAlpha = aAlpha * shadowGuard;
         gl_PointSize = clamp(22.0 * aSize * uScale / max(1.0, -mv.z), 0.0, 18.0);
         gl_Position = projectionMatrix * mv;
@@ -563,6 +605,18 @@ export function buildBlackHoleAct(dpr = 1) {
     pGeo.attributes.aAlpha.needsUpdate = true;
   }
 
+  const _viewProjMat = new THREE.Matrix4();
+  function setSceneBackground(tex, cam) {
+    uniforms.uSceneBg.value = tex || null;
+    uniforms.uHasBg.value = tex ? 1.0 : 0.0;
+    if (cam) {
+      cam.updateMatrixWorld();
+      _viewProjMat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      uniforms.uViewProj.value.copy(_viewProjMat);
+      uniforms.uCamWorldPos.value.copy(cam.position);
+    }
+  }
+
   return {
     group,
     volumeMesh,
@@ -571,6 +625,7 @@ export function buildBlackHoleAct(dpr = 1) {
     setTimeOffset,
     setDopplerMode,
     triggerStardustInfall,
+    setSceneBackground,
     getBloomTargets: () => [volumeMesh, coronaMesh, stardustPoints],
     update
   };

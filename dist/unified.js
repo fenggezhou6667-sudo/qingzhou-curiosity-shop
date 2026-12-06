@@ -201,6 +201,17 @@ composer.addPass(effectPass);
 
 const transitionCompositor = createTransitionCompositor(renderer, window.innerWidth, window.innerHeight, dpr);
 
+// Offscreen background RT for real-time gravitational lensing of room lights behind the Singularity
+const bhBgW = Math.max(256, Math.round(window.innerWidth * dpr * 0.65));
+const bhBgH = Math.max(256, Math.round(window.innerHeight * dpr * 0.65));
+const bhBgRT = new THREE.WebGLRenderTarget(bhBgW, bhBgH, {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter,
+  depthBuffer: true,
+  stencilBuffer: false
+});
+
 /* =========================================================================
    3. BUILD ACT STAGES (MEADOW + COMPASS SHOP)
    ========================================================================= */
@@ -1070,13 +1081,13 @@ function configureShopControls(realm, studyFocus, instant = false) {
     const rm = ROOM_REALMS.singularity;
     posePos = rm.pos.clone();
     poseLook = rm.target.clone();
-    focalOffsetX = mobile ? 0.0 : 0.62;
+    focalOffsetX = mobile ? 0.0 : 0.86;
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
     shopControls.minPolarAngle = 0.34;
     shopControls.maxPolarAngle = 1.62;
-    shopControls.minDistance = 1.85;
-    shopControls.maxDistance = 4.9;
+    shopControls.minDistance = 2.15;
+    shopControls.maxDistance = 5.1;
   } else if (realm === 'river') {
     const rm = ROOM_REALMS.river;
     posePos = rm.pos.clone();
@@ -1865,6 +1876,21 @@ function animate() {
   if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
     canalReflector.render(scene, camera, riverWaterMesh);
   }
+  if (state.act === 'shop' && state.roomLoaded && roomAct.singularityMount?.visible) {
+    const prevRt = renderer.getRenderTarget();
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    roomAct.singularityMount.visible = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(bhBgRT);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prevRt);
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    roomAct.singularityMount.visible = true;
+    roomAct.setBlackHoleBackground?.(bhBgRT.texture, camera);
+  } else {
+    roomAct.setBlackHoleBackground?.(null, null);
+  }
   composer.render(dt);
   updateSpatialMarkers();
 }
@@ -1884,6 +1910,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   transitionCompositor.setSize(w, h, dpr);
+  bhBgRT.setSize(Math.max(256, Math.round(w * dpr * 0.65)), Math.max(256, Math.round(h * dpr * 0.65)));
 });
 
 updateSolarTermHUD();

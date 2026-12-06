@@ -43,10 +43,10 @@ export const ROOM_REALMS = {
     cueText: '仰望奇点 · 拨动罗盘临「夜河」 →',
     eyebrow: 'REALM III · SINGULARITY',
     title: '掌中黑洞 · 浑天奇点',
-    pos: new THREE.Vector3(0.0, 2.52, 4.45),
+    pos: new THREE.Vector3(0.0, 2.50, 4.65),
     target: new THREE.Vector3(0.0, 2.18, COMPASS_Z),
     desktopOffset: new THREE.Vector3(0.84, 0.0, 0.0),
-    fov: 44
+    fov: 45
   },
   river: {
     id: 'river',
@@ -472,6 +472,14 @@ export function buildRoomAct(dpr = 1) {
   miniRiverMount.visible = false;
   group.add(miniRiverMount);
 
+  const riverWarmLight1 = new THREE.PointLight(0xff6a28, 3.4, 8.5, 1.45);
+  riverWarmLight1.position.set(-0.35, -0.10, -1.85);
+  miniRiverMount.add(riverWarmLight1);
+
+  const riverWarmLight2 = new THREE.PointLight(0xff9a3c, 2.8, 9.0, 1.45);
+  riverWarmLight2.position.set(0.45, -0.05, -4.40);
+  miniRiverMount.add(riverWarmLight2);
+
   // Real-Time Schwarzschild Gravitational-Lensing Singularity (v4.2 Gargantua) mounted inside Armillary_Assembly
   const singularityMount = new THREE.Group();
   singularityMount.name = 'Mini_Singularity_Mount';
@@ -873,8 +881,8 @@ export function buildRoomAct(dpr = 1) {
     const targetSingLight = isSingularity ? (6.8 + singPulse * 3.5) : 0.0;
     singularitySpot.intensity += (targetSingLight - singularitySpot.intensity) * Math.min(1, dt * 5.0);
 
-    // 1. Dynamic Gallery Spotlights & Wing Material Dimming (Fix #8: dramatic cosmic darkness in Singularity!)
-    const targetWonderDim = isSingularity ? 0.06 : (realm === 'study' ? 1.0 : 0.42);
+    // 1. Dynamic Gallery Spotlights & Soft Wing Material Dimming (keep warm sconces gently aglow so black hole visibly bends room light!)
+    const targetWonderDim = isSingularity ? 0.16 : (realm === 'study' ? 1.0 : 0.46);
     wonderDimSmoothed += (targetWonderDim - wonderDimSmoothed) * Math.min(1, dt * 4.5);
     if (materialsByName) {
       const origMatColor = _origMatEmissive._colors || (_origMatEmissive._colors = new Map());
@@ -887,14 +895,14 @@ export function buildRoomAct(dpr = 1) {
         if (!mat) continue;
         if (typeof mat.emissiveIntensity === 'number') {
           if (!_origMatEmissive.has(mName)) _origMatEmissive.set(mName, mat.emissiveIntensity);
-          const floorMult = (mName === 'RoomLampGlow' && isSingularity) ? 0.01 : wonderDimSmoothed;
+          const floorMult = (mName === 'RoomLampGlow' && isSingularity) ? 0.32 : wonderDimSmoothed;
           mat.emissiveIntensity = _origMatEmissive.get(mName) * floorMult;
         }
         if (mat.color) {
           if (!origMatColor.has(mName)) origMatColor.set(mName, mat.color.clone());
           const colorMult = isSingularity
-            ? (mName === 'RoomLampGlow' ? 0.06 : 0.22)
-            : THREE.MathUtils.lerp(0.55, 1.0, wonderDimSmoothed);
+            ? (mName === 'RoomLampGlow' ? 0.48 : 0.34)
+            : THREE.MathUtils.lerp(0.62, 1.0, wonderDimSmoothed);
           mat.color.copy(origMatColor.get(mName)).multiplyScalar(colorMult);
         }
       }
@@ -1020,6 +1028,7 @@ export function buildRoomAct(dpr = 1) {
     triggerSealStamp,
     triggerSingularityPulse,
     setSingularityDoppler,
+    setBlackHoleBackground: (tex, cam) => blackHoleAct.setSceneBackground(tex, cam),
     blackHoleAct,
     registerBloomTarget,
     getBloomTargets,

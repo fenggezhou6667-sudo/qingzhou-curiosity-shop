@@ -65,9 +65,11 @@ mat_wood = make_pigment_mat("RiverTimberPigment", metallic=0.04, roughness=0.60)
 mat_stone = make_pigment_mat("RiverGranitePigment", metallic=0.02, roughness=0.82)
 mat_foliage = make_pigment_mat("RiverWillowPigment", metallic=0.0, roughness=0.85)
 mat_brass = make_pigment_mat("RiverBrassPigment", metallic=0.82, roughness=0.32)
-mat_win_glow = make_pigment_mat("RiverWindowGlow", metallic=0.0, roughness=0.3, glow_color=(1.0, 0.58, 0.20), glow=2.15)
-mat_lantern = make_pigment_mat("RiverLanternGlow", metallic=0.0, roughness=0.25, glow_color=(1.0, 0.66, 0.24), glow=2.65)
-mat_red_lantern = make_pigment_mat("RiverRedLanternGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.30, 0.08), glow=2.85)
+mat_win_glow = make_pigment_mat("RiverWindowGlow", metallic=0.0, roughness=0.36, glow_color=(1.0, 0.48, 0.12), glow=1.08)
+mat_win_crimson = make_pigment_mat("RiverWindowTea", metallic=0.0, roughness=0.38, glow_color=(1.0, 0.26, 0.06), glow=0.92)
+mat_win_soft = make_pigment_mat("RiverWindowPaper", metallic=0.0, roughness=0.40, glow_color=(0.98, 0.68, 0.28), glow=0.72)
+mat_lantern = make_pigment_mat("RiverLanternGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.48, 0.09), glow=1.35)
+mat_red_lantern = make_pigment_mat("RiverRedLanternGlow", metallic=0.0, roughness=0.30, glow_color=(1.0, 0.15, 0.03), glow=1.40)
 mat_water = make_named_mat("RiverWaterBase", "0d222c", roughness=0.15)
 
 parts = []
@@ -216,7 +218,7 @@ def build_river_bed():
 # =============================================================================
 # 2. STEPPED HUIZHOU WATERFRONT ARCHITECTURE (River_Bank_Left & River_Bank_Right)
 # =============================================================================
-def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, side, zc, depth, height, inset=0.0):
+def build_huizhou_house(plaster, tile, wood, stone, glow, glow_tea, glow_paper, lantern, red_lantern, side, zc, depth, height, inset=0.0):
     """Build an authentic Huizhou dwelling facing the canal at x = side * (8.4 + inset)."""
     face_x = side * (8.45 + inset)
     back_x = side * (14.4 + inset)
@@ -240,7 +242,7 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, 
     for sz in (-hd + 0.16, hd - 0.16):
         wood.box_t((fx, base_y + height * 0.5 + 0.1, zc + sz), (0.10, height * 0.5, 0.11), "382319", 0.03)
 
-    # Carved wooden lattice windows (1st & 2nd floor) glowing warm amber
+    # Carved wooden lattice windows (1st & 2nd floor) with varied honey, cinnabar teahouse & quiet dark shutters
     win_xs = fx - side * 0.05
     num_w = 2 if depth < 6.8 else 3
     for floor_idx, wy in enumerate((base_y + height * 0.27, base_y + height * 0.72)):
@@ -249,14 +251,24 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, 
             wh = 0.62 if floor_idx == 1 else 0.54
             ww = 0.48
             wood.box_t((win_xs, wy, wz), (0.05, wh + 0.07, ww + 0.07), "3f281c", 0.02)
-            # Warm honey-amber & oil-lamp lit windows along canal
-            if rng.random() < 0.88 or zc > -88.0:
-                glow.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["ffb354", "ff9838", "ffc46b", "ff7e32"]), 0.05)
+            roll = rng.random()
+            if roll < 0.26 and zc < -64.0:
+                # Quiet closed dark timber window
+                wood.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), "1f1916", 0.03)
+            elif roll < 0.48:
+                # Warm cinnabar-amber teahouse window
+                glow_tea.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["eb6424", "e0541c"]), 0.04)
+            elif roll < 0.68:
+                # Soft warm rice-paper upstairs glow
+                glow_paper.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["e8b058", "dda24c"]), 0.04)
             else:
-                plaster.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), "24333d", 0.03)
-            # Delicate thin cross lattice mullions sitting cleanly over the glowing paper pane
-            wood.box_t((win_xs - side * 0.072, wy, wz), (0.014, wh, 0.022), "4a3022", 0.02)
-            wood.box_t((win_xs - side * 0.072, wy, wz), (0.014, 0.022, ww), "4a3022", 0.02)
+                # Rich honey-amber oil lamp window
+                glow.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["f29638", "ec8a2c", "f5a448"]), 0.04)
+            # Rich 3-bar traditional cross-lattice mullions
+            wood.box_t((win_xs - side * 0.072, wy, wz), (0.015, wh, 0.024), "442a1d", 0.02)
+            wood.box_t((win_xs - side * 0.072, wy, wz), (0.015, 0.024, ww), "442a1d", 0.02)
+            wood.box_t((win_xs - side * 0.072, wy + wh * 0.42, wz), (0.014, 0.018, ww), "442a1d", 0.02)
+            wood.box_t((win_xs - side * 0.072, wy - wh * 0.42, wz), (0.014, 0.018, ww), "442a1d", 0.02)
 
     # Curved pitched dark-slate Jiangnan roof with individual tile flute ribs & upturned eave!
     ridge_y = wall_top + 1.55
@@ -316,17 +328,29 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, 
             tile.rod_t((tx + side * (tw + 0.02), ty_top + 0.06, gz),
                        (tx + side * (tw + 0.16), ty_top + 0.16, gz), 0.065, 0.032, "2a3842", 6, smooth=False)
 
-    # Hanging riverside warm vermilion & amber silk lantern beneath the eave
-    if rng.random() < 0.82:
-        lx = eave_x + side * 0.16
-        ly = eave_y - 0.62
-        lz = zc + rng.uniform(-hd * 0.35, hd * 0.35)
-        is_red = rng.random() < 0.58
-        wood.rod_t((lx, eave_y, lz), (lx, ly + 0.36, lz), 0.02, 0.02, "2f1d14", 6)
+    # Hanging sculpted ribbed vermilion or oblong amber silk lantern beneath the eave
+    if rng.random() < 0.88:
+        lx = eave_x + side * 0.18
+        ly = eave_y - 0.64
+        lz = zc + rng.uniform(-hd * 0.32, hd * 0.32)
+        is_red = rng.random() < 0.62
+        wood.rod_t((lx, eave_y, lz), (lx, ly + 0.42, lz), 0.02, 0.02, "2f1d14", 6)
         rl_part = red_lantern if (is_red and red_lantern is not None) else lantern
-        rl_part.lathe_t((lx, ly, lz), [(0, 0.06), (0.10, 0.21), (0.28, 0.21), (0.38, 0.06)], 12, "ff562e" if is_red else "ffbe5c")
-        wood.lathe_t((lx, ly + 0.36, lz), [(0, 0.08), (0.04, 0.08)], 10, "3d2418")
-        wood.lathe_t((lx, ly - 0.20, lz), [(0, 0.016), (0.20, 0.045)], 6, "a62b22")  # crimson tassel
+        if is_red:
+            # Sculpted round Palace Red Silk Lantern with brass collar rings & carved dark ribs
+            rl_part.lathe_t((lx, ly, lz), [(0, 0.07), (0.11, 0.24), (0.28, 0.25), (0.40, 0.07)], 12, "d92a18")
+            wood.lathe_t((lx, ly + 0.39, lz), [(0, 0.10), (0.04, 0.10)], 10, "a37a42")
+            wood.lathe_t((lx, ly - 0.02, lz), [(0, 0.09), (0.04, 0.09)], 10, "a37a42")
+            for ri in range(4):
+                ra = TAU * ri / 4
+                wood.rod_t((lx + 0.24 * cos(ra), ly + 0.04, lz + 0.24 * sin(ra)),
+                           (lx + 0.24 * cos(ra), ly + 0.36, lz + 0.24 * sin(ra)), 0.014, 0.014, "3b2216", 4)
+        else:
+            # Slender oblong Honey-Amber Paper Lantern
+            rl_part.lathe_t((lx, ly - 0.06, lz), [(0, 0.06), (0.08, 0.15), (0.38, 0.15), (0.46, 0.06)], 12, "ed8c2c")
+            wood.lathe_t((lx, ly + 0.40, lz), [(0, 0.09), (0.04, 0.09)], 10, "3d2418")
+            wood.lathe_t((lx, ly - 0.08, lz), [(0, 0.08), (0.04, 0.08)], 10, "3d2418")
+        wood.lathe_t((lx, ly - 0.26, lz), [(0, 0.014), (0.22, 0.042)], 6, "b8281c")  # crimson silk tassel
 
 
 def build_willow(wood, foliage, stone, tx, ty, tz, lean_x):
@@ -449,6 +473,8 @@ def build_banks():
         wood = Part(f"{bname}_Timber", root, mat_wood, origin=w(side * 10.0, -5.0, -82.0))
         stone = Part(f"{bname}_Granite", root, mat_stone, origin=w(side * 10.0, -5.0, -82.0))
         glow = Part(f"{bname}_WinGlow", root, mat_win_glow, origin=w(side * 10.0, -5.0, -82.0))
+        glow_tea = Part(f"{bname}_WinTea", root, mat_win_crimson, origin=w(side * 10.0, -5.0, -82.0))
+        glow_paper = Part(f"{bname}_WinPaper", root, mat_win_soft, origin=w(side * 10.0, -5.0, -82.0))
         lantern = Part(f"{bname}_Lanterns", root, mat_lantern, origin=w(side * 10.0, -5.0, -82.0))
         red_lantern = Part(f"{bname}_RedLanterns", root, mat_red_lantern, origin=w(side * 10.0, -5.0, -82.0))
         willow = Part(f"{bname}_Willows", root, mat_foliage, origin=w(side * 10.0, -5.0, -82.0))
@@ -479,8 +505,23 @@ def build_banks():
         ]
         for depth, height, inset in specs:
             zc = z_cursor - depth * 0.5
-            build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, side, zc, depth - 0.35, height, inset)
+            build_huizhou_house(plaster, tile, wood, stone, glow, glow_tea, glow_paper, lantern, red_lantern, side, zc, depth - 0.35, height, inset)
             z_cursor -= depth
+
+        # Warm String-Lantern Festoon draped gracefully between foreground waterfront eaves
+        cord_y0, cord_z0, cord_z1 = -1.65, -62.5, -75.8
+        f_x = side * 7.85
+        for fi in range(7):
+            ft = (fi + 0.5) / 7.0
+            fz = cord_z0 + (cord_z1 - cord_z0) * ft
+            fy = cord_y0 - 0.52 * sin(ft * pi)
+            if fi < 6:
+                fz_next = cord_z0 + (cord_z1 - cord_z0) * ((fi + 1.5) / 7.0)
+                fy_next = cord_y0 - 0.52 * sin(((fi + 1.5) / 7.0) * pi)
+                wood.rod_t((f_x, fy + 0.16, fz), (f_x, fy_next + 0.16, fz_next), 0.012, 0.012, "2a1a12", 4)
+            target_l = red_lantern if (fi % 2 == 0) else lantern
+            target_l.lathe_t((f_x, fy - 0.08, fz), [(0, 0.05), (0.09, 0.14), (0.20, 0.14), (0.26, 0.05)], 10, "e03018" if (fi % 2 == 0) else "f09028")
+            wood.lathe_t((f_x, fy - 0.18, fz), [(0, 0.01), (0.10, 0.028)], 5, "a82418")
 
         # Riverside weeping willows framing the canal
         build_willow(wood, willow, stone, side * 7.8, -4.80, -76.5, -side * 1.15)
@@ -549,11 +590,11 @@ def build_stone_bridge(name, zc, span=15.6, arch_rise=3.85, width=2.45, with_lan
             ly = -4.75 + arch_rise * (sin(u * pi) ** 1.15)
             for sz in (-hw + 0.08, hw - 0.08):
                 stone.lathe_t((lx, ly + 0.95, zc + sz), [(0, 0.14), (0.12, 0.18), (0.48, 0.18), (0.64, 0.24), (0.76, 0.04)], 8, "69747a", smooth=False)
-                lantern.lathe_t((lx, ly + 1.08, zc + sz), [(0, 0.13), (0.34, 0.13)], 10, "ffbe5c")
+                lantern.lathe_t((lx, ly + 1.08, zc + sz), [(0, 0.13), (0.34, 0.13)], 10, "ef9432")
         for lx in (-6.85, 6.85):
             for sz in (-hw - 0.25, hw + 0.25):
                 stone.lathe_t((lx, -5.02, zc + sz), [(0, 0.18), (0.85, 0.16), (0.95, 0.22)], 10, "5a656d", smooth=False)
-                red_l.lathe_t((lx, -4.02, zc + sz), [(0, 0.08), (0.14, 0.24), (0.36, 0.24), (0.48, 0.08)], 12, "ff562e")
+                red_l.lathe_t((lx, -4.02, zc + sz), [(0, 0.08), (0.14, 0.24), (0.36, 0.24), (0.48, 0.08)], 12, "dc2c18")
 
 
 # =============================================================================
@@ -602,7 +643,7 @@ def build_eave_and_cat():
     brass.rod_t((lx, y_out - 0.16, lz), (lx, ly + 0.85, lz), 0.025, 0.025, "b88c4f", 8)
     brass.lathe_t((lx, ly + 0.72, lz), [(0, 0.26), (0.08, 0.28), (0.14, 0.16)], 12, "c89c5b")
     brass.lathe_t((lx, ly - 0.08, lz), [(0, 0.16), (0.08, 0.26)], 12, "c89c5b")
-    lantern.lathe_t((lx, ly, lz), [(0, 0.24), (0.18, 0.42), (0.54, 0.42), (0.72, 0.24)], 16, "ffca76")
+    lantern.lathe_t((lx, ly, lz), [(0, 0.24), (0.18, 0.42), (0.54, 0.42), (0.72, 0.24)], 16, "f29b38")
     # 8 curved dark-wood ribs hugging the silk lantern globe
     for i in range(8):
         a = TAU * i / 8
@@ -719,7 +760,7 @@ def build_wupeng_boats():
         brass.rod_t(p_base, p_top, 0.022, 0.018, "b88c4f", 6)
         brass.rod_t(p_top, p_tip, 0.018, 0.014, "b88c4f", 6)
         lamp_c = bpt(0.0, 0.48, 1.54)
-        lamp.lathe_t(lamp_c, [(0, 0.06), (0.09, 0.19), (0.27, 0.19), (0.36, 0.06)], 14, "ffd078")
+        lamp.lathe_t(lamp_c, [(0, 0.06), (0.09, 0.19), (0.27, 0.19), (0.36, 0.06)], 14, "f09636")
         brass.lathe_t(bpt(0.0, 0.83, 1.54), [(0, 0.08), (0.04, 0.08)], 10, "4a2e1e")
         brass.lathe_t(bpt(0.0, 0.44, 1.54), [(0, 0.08), (0.04, 0.08)], 10, "4a2e1e")
 
