@@ -839,20 +839,10 @@ def build_observatory_assembly():
             sh_b.box_t((sx, SKYLIGHT_Y - 0.085, rz), (1.06, 0.016, 0.024), "b88c4e", 0.01)
         sh_b.box_t((sx - side * 1.08, SKYLIGHT_Y - 0.085, COMPASS_Z), (0.028, 0.022, 1.66), "cfa25f", 0.01)
 
-    # Deployable 2-Ring Sleek Wide Brass Armillary Assembly centered at (0.0, 2.18, COMPASS_Z)
+    # Ringless Observatory Anchor Socket centered at (0.0, 2.18, COMPASS_Z) (v4.3: pure cosmic singularity)
     arm_y = 2.18
     arm_root = make_empty("Armillary_Assembly", (0.0, arm_y, COMPASS_Z))
     make_empty("Armillary_Mount_Socket", (0.0, arm_y, COMPASS_Z), arm_root)
-
-    crown = Part("Armillary_Crown_Suspension", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    crown.rod_t((0.0, arm_y + 1.54, COMPASS_Z), (0.0, arm_y + 4.08, COMPASS_Z), 0.022, 0.030, "b88c4e", 10)
-    crown.lathe_t((0.0, arm_y + 1.52, COMPASS_Z), [(0.0, 0.12), (0.06, 0.16), (0.14, 0.07), (0.20, 0.03)], 20, "d4a762")
-
-    ring_o = Part("Armillary_Outer_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    ring_o.torus_t((0.0, arm_y, COMPASS_Z), 1.54, 0.017, 72, 10, "d6a964", tilt_x=0.14)
-
-    ring_i = Part("Armillary_Inner_Ring", arm_root, mat_brass, origin=w(0.0, arm_y, COMPASS_Z))
-    ring_i.torus_t((0.0, arm_y, COMPASS_Z), 1.38, 0.014, 64, 10, "e2b770", tilt_x=1.18, tilt_z=0.38)
 
 
 # =============================================================================

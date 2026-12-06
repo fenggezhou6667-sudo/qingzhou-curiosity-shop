@@ -65,8 +65,9 @@ mat_wood = make_pigment_mat("RiverTimberPigment", metallic=0.04, roughness=0.60)
 mat_stone = make_pigment_mat("RiverGranitePigment", metallic=0.02, roughness=0.82)
 mat_foliage = make_pigment_mat("RiverWillowPigment", metallic=0.0, roughness=0.85)
 mat_brass = make_pigment_mat("RiverBrassPigment", metallic=0.82, roughness=0.32)
-mat_win_glow = make_pigment_mat("RiverWindowGlow", metallic=0.0, roughness=0.3, glow_color=(1.0, 0.68, 0.28), glow=2.0)
-mat_lantern = make_pigment_mat("RiverLanternGlow", metallic=0.0, roughness=0.25, glow_color=(1.0, 0.72, 0.30), glow=2.6)
+mat_win_glow = make_pigment_mat("RiverWindowGlow", metallic=0.0, roughness=0.3, glow_color=(1.0, 0.58, 0.20), glow=2.15)
+mat_lantern = make_pigment_mat("RiverLanternGlow", metallic=0.0, roughness=0.25, glow_color=(1.0, 0.66, 0.24), glow=2.65)
+mat_red_lantern = make_pigment_mat("RiverRedLanternGlow", metallic=0.0, roughness=0.28, glow_color=(1.0, 0.30, 0.08), glow=2.85)
 mat_water = make_named_mat("RiverWaterBase", "0d222c", roughness=0.15)
 
 parts = []
@@ -215,7 +216,7 @@ def build_river_bed():
 # =============================================================================
 # 2. STEPPED HUIZHOU WATERFRONT ARCHITECTURE (River_Bank_Left & River_Bank_Right)
 # =============================================================================
-def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, depth, height, inset=0.0):
+def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, side, zc, depth, height, inset=0.0):
     """Build an authentic Huizhou dwelling facing the canal at x = side * (8.4 + inset)."""
     face_x = side * (8.45 + inset)
     back_x = side * (14.4 + inset)
@@ -248,9 +249,9 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
             wh = 0.62 if floor_idx == 1 else 0.54
             ww = 0.48
             wood.box_t((win_xs, wy, wz), (0.05, wh + 0.07, ww + 0.07), "3f281c", 0.02)
-            # Warm oil-lamp lit windows along canal (higher warm glow ratio for inviting waterfront)
+            # Warm honey-amber & oil-lamp lit windows along canal
             if rng.random() < 0.88 or zc > -88.0:
-                glow.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["ffc670", "ffb658", "ffd488"]), 0.05)
+                glow.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), rng.choice(["ffb354", "ff9838", "ffc46b", "ff7e32"]), 0.05)
             else:
                 plaster.box_t((win_xs - side * 0.035, wy, wz), (0.035, wh, ww), "24333d", 0.03)
             # Delicate thin cross lattice mullions sitting cleanly over the glowing paper pane
@@ -315,15 +316,17 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
             tile.rod_t((tx + side * (tw + 0.02), ty_top + 0.06, gz),
                        (tx + side * (tw + 0.16), ty_top + 0.16, gz), 0.065, 0.032, "2a3842", 6, smooth=False)
 
-    # Hanging riverside warm silk lantern beneath the eave
-    if rng.random() < 0.72:
+    # Hanging riverside warm vermilion & amber silk lantern beneath the eave
+    if rng.random() < 0.82:
         lx = eave_x + side * 0.16
         ly = eave_y - 0.62
         lz = zc + rng.uniform(-hd * 0.35, hd * 0.35)
+        is_red = rng.random() < 0.58
         wood.rod_t((lx, eave_y, lz), (lx, ly + 0.36, lz), 0.02, 0.02, "2f1d14", 6)
-        lantern.lathe_t((lx, ly, lz), [(0, 0.06), (0.10, 0.19), (0.26, 0.19), (0.36, 0.06)], 12, "ffbe5c")
-        wood.lathe_t((lx, ly + 0.35, lz), [(0, 0.08), (0.04, 0.08)], 10, "3d2418")
-        wood.lathe_t((lx, ly - 0.18, lz), [(0, 0.015), (0.18, 0.04)], 6, "a62b22")  # crimson tassel
+        rl_part = red_lantern if (is_red and red_lantern is not None) else lantern
+        rl_part.lathe_t((lx, ly, lz), [(0, 0.06), (0.10, 0.21), (0.28, 0.21), (0.38, 0.06)], 12, "ff562e" if is_red else "ffbe5c")
+        wood.lathe_t((lx, ly + 0.36, lz), [(0, 0.08), (0.04, 0.08)], 10, "3d2418")
+        wood.lathe_t((lx, ly - 0.20, lz), [(0, 0.016), (0.20, 0.045)], 6, "a62b22")  # crimson tassel
 
 
 def build_willow(wood, foliage, stone, tx, ty, tz, lean_x):
@@ -447,6 +450,7 @@ def build_banks():
         stone = Part(f"{bname}_Granite", root, mat_stone, origin=w(side * 10.0, -5.0, -82.0))
         glow = Part(f"{bname}_WinGlow", root, mat_win_glow, origin=w(side * 10.0, -5.0, -82.0))
         lantern = Part(f"{bname}_Lanterns", root, mat_lantern, origin=w(side * 10.0, -5.0, -82.0))
+        red_lantern = Part(f"{bname}_RedLanterns", root, mat_red_lantern, origin=w(side * 10.0, -5.0, -82.0))
         willow = Part(f"{bname}_Willows", root, mat_foliage, origin=w(side * 10.0, -5.0, -82.0))
 
         # Dressed granite canal quay embankment (z = -56 .. -122)
@@ -475,7 +479,7 @@ def build_banks():
         ]
         for depth, height, inset in specs:
             zc = z_cursor - depth * 0.5
-            build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, depth - 0.35, height, inset)
+            build_huizhou_house(plaster, tile, wood, stone, glow, lantern, red_lantern, side, zc, depth - 0.35, height, inset)
             z_cursor -= depth
 
         # Riverside weeping willows framing the canal
@@ -537,14 +541,19 @@ def build_stone_bridge(name, zc, span=15.6, arch_rise=3.85, width=2.45, with_lan
                 stone.box_t((x0, y_top0 + 0.48, zc + sz), (0.09, 0.48, 0.09), "6c767c", 0.03)
                 stone.lathe_t((x0, y_top0 + 0.96, zc + sz), [(0, 0.11), (0.08, 0.12), (0.19, 0.04)], 8, "7b858b")
 
-    # Warm stone lanterns flanking the arch crown & approaches
+    # Warm stone & vermilion bridge-approach lanterns flanking the arch
     if with_lanterns:
+        red_l = Part(f"{name}_RedLanterns", root, mat_red_lantern, origin=w(0.0, -4.8, zc))
         for lx in (-2.4, 2.4):
             u = (lx + half_s) / span
             ly = -4.75 + arch_rise * (sin(u * pi) ** 1.15)
             for sz in (-hw + 0.08, hw - 0.08):
                 stone.lathe_t((lx, ly + 0.95, zc + sz), [(0, 0.14), (0.12, 0.18), (0.48, 0.18), (0.64, 0.24), (0.76, 0.04)], 8, "69747a", smooth=False)
-                lantern.lathe_t((lx, ly + 1.08, zc + sz), [(0, 0.13), (0.34, 0.13)], 10, "ffca74")
+                lantern.lathe_t((lx, ly + 1.08, zc + sz), [(0, 0.13), (0.34, 0.13)], 10, "ffbe5c")
+        for lx in (-6.85, 6.85):
+            for sz in (-hw - 0.25, hw + 0.25):
+                stone.lathe_t((lx, -5.02, zc + sz), [(0, 0.18), (0.85, 0.16), (0.95, 0.22)], 10, "5a656d", smooth=False)
+                red_l.lathe_t((lx, -4.02, zc + sz), [(0, 0.08), (0.14, 0.24), (0.36, 0.24), (0.48, 0.08)], 12, "ff562e")
 
 
 # =============================================================================

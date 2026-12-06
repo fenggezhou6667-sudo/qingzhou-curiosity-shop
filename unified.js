@@ -47,7 +47,8 @@ import {
   playCatPurrSound,
   playSingularityHumSound,
   getSealsMap,
-  togglePoemSeal
+  togglePoemSeal,
+  getCustomPhotos
 } from './shop-data.js';
 import { createShopModals } from './shop-modals.js';
 
@@ -398,23 +399,7 @@ function bindRoomProceduralTextures() {
     }
   }
 
-  const photoFiles = ['./assets/lake-640.jpg', './assets/dunes-640.jpg', './assets/forest-640.jpg'];
-  const texLoader = new THREE.TextureLoader();
-  for (let i = 0; i < 3; i++) {
-    const pMat = materialsByName.get(`PhotoThumbMat_${i}`);
-    if (pMat) {
-      const tex = texLoader.load(photoFiles[i]);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.flipY = false;
-      pMat.map = tex;
-      pMat.color.setHex(0xffffff);
-      pMat.emissiveMap = tex;
-      pMat.emissive = new THREE.Color(0xfff0d4);
-      pMat.emissiveIntensity = 0.36;
-      pMat.roughness = 0.34;
-      pMat.needsUpdate = true;
-    }
-  }
+  applyLightboxPhotoTextures();
 
   const glassNames = new Set(['GlassCase', 'TerrariumGlass', 'HerbariumGlass', 'Glass_Clear']);
   const physGlassMat = new THREE.MeshPhysicalMaterial({
@@ -748,11 +733,36 @@ function highlightSelectedCityBeacon() {
 /* =========================================================================
    5. MODALS & UI CONTROLLER
    ========================================================================= */
+const lightboxTexLoader = new THREE.TextureLoader();
+function applyLightboxPhotoTextures(customPhotos = getCustomPhotos()) {
+  const fallbackFiles = ['./assets/lake-640.jpg', './assets/dunes-640.jpg', './assets/forest-640.jpg'];
+  for (let i = 0; i < 3; i++) {
+    const pMat = materialsByName.get(`PhotoThumbMat_${i}`);
+    if (!pMat) continue;
+    const customSrc = customPhotos[i]?.thumbUrl || customPhotos[i]?.mainUrl;
+    const src = customSrc || fallbackFiles[i];
+    const tex = lightboxTexLoader.load(src, () => {
+      tex.needsUpdate = true;
+      pMat.needsUpdate = true;
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false;
+    pMat.map = tex;
+    pMat.color.setHex(0xffffff);
+    pMat.emissiveMap = tex;
+    pMat.emissive = new THREE.Color(0xfff0d4);
+    pMat.emissiveIntensity = 0.36;
+    pMat.roughness = 0.34;
+    pMat.needsUpdate = true;
+  }
+}
+
 const modals = createShopModals({
   state,
   onUpdateBookMoyan: () => updateBookMoyanTexture(),
   onTriggerSealStamp: () => roomAct.triggerSealStamp(),
   onTriggerSingularityPulse: () => roomAct.triggerSingularityPulse(),
+  onCustomPhotosChanged: (photos) => applyLightboxPhotoTextures(photos),
   onSetSingularityDoppler: (enabled) => {
     state.singularityDoppler = Boolean(enabled);
     roomAct.setSingularityDoppler?.(state.singularityDoppler);
@@ -1152,10 +1162,7 @@ function focusStudyItem(itemId, instant = false) {
     state.realm = 'study';
     state.studyFocus = itemId;
     document.activeElement?.blur?.();
-    if (!instant) {
-    if (realm === 'singularity') playSingularityHumSound();
-    else playChimeSound();
-  }
+    if (!instant) playChimeSound();
     setDeckCollapsed(isCompactMobile());
   }
   applyActAtmosphere('shop', 'study');

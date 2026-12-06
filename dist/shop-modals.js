@@ -16,7 +16,10 @@ import {
   getAnnotationsMap,
   addPoemAnnotation,
   getRiverWishes,
-  addRiverWish
+  addRiverWish,
+  getCustomPhotos,
+  addCustomPhotos,
+  deleteCustomPhoto
 } from './shop-data.js';
 import { getExhibitById } from './room-act.js';
 
@@ -30,7 +33,8 @@ export function createShopModals(ctx) {
     onSpawnWishLantern,
     onFocusExhibit,
     onSelectCity,
-    onSelectAtlasRegion
+    onSelectAtlasRegion,
+    onCustomPhotosChanged
   } = ctx;
 
   /* ---------- Toast ---------- */
@@ -57,7 +61,57 @@ export function createShopModals(ctx) {
   }
 
   /* ---------- Fullscreen Darkroom Contact-Sheet Photography Viewer ---------- */
+  function getAllWorks() {
+    const baseWorks = archive().works || [];
+    const customPhotos = getCustomPhotos();
+    if (!customPhotos.length) return baseWorks;
+    const customWork = {
+      id: 'MY',
+      slug: 'user-uploads',
+      title: '自摄暗房',
+      en: 'PERSONAL DARKROOM',
+      year: `${customPhotos.length} 张底片`,
+      medium: '本地冲洗底片 · 实时投影至 3D 灯箱',
+      cover: customPhotos[0].thumbUrl || customPhotos[0].mainUrl,
+      intro: '你亲手放入暗房显影盘的底片，同时投影到书桌左侧的复古胶片灯箱上（本地浏览器持久保存）。',
+      _customPhotos: customPhotos
+    };
+    return [customWork, ...baseWorks];
+  }
+
+  async function handleDarkroomUploadFiles(fileList, autoOpenDarkroom = false) {
+    const res = await addCustomPhotos(fileList);
+    if (!res.added) {
+      showToast('未检测到可用的图片文件');
+      return;
+    }
+    playChimeSound();
+    state.selectedWorkSlug = 'user-uploads';
+    onCustomPhotosChanged?.(res.photos);
+    showToast(`已冲洗 ${res.added} 张照片并投影至 3D 灯箱 ✨`);
+    if (autoOpenDarkroom) {
+      openDarkroomViewer('user-uploads', 0);
+    } else if (!document.getElementById('darkroom-modal')?.hidden) {
+      state.darkroomWorkSlug = 'user-uploads';
+      state.darkroomPhotoIdx = 0;
+      renderDarkroomViewer();
+    }
+    renderExhibitDeck(true);
+  }
+
   function getWorkPhotos(work) {
+    if (work?._customPhotos) {
+      return work._customPhotos.map((p, idx) => ({
+        key: p.id,
+        id: p.id,
+        isCustom: true,
+        src: p.mainUrl,
+        thumb: p.thumbUrl || p.mainUrl,
+        cap: p.cap || p.title || `自摄底片 · No.${idx + 1}`,
+        alt: p.title || p.cap || '自摄暗房底片',
+        credit: p.date ? `冲洗于 ${p.date}` : '本地显影底片'
+      }));
+    }
     const keys = work?.photos || [];
     return keys.map((k, idx) => {
       const meta = archive().images[k] || {};
@@ -103,7 +157,7 @@ export function createShopModals(ctx) {
     const zoomBtn = document.getElementById('dr-zoom-btn');
     if (!modal || !tabsEl || !mainImg) return;
 
-    const works = archive().works || [];
+    const works = getAllWorks();
     const activeWork = works.find((w) => w.slug === state.darkroomWorkSlug) || works[0];
     if (!activeWork) return;
     state.darkroomWorkSlug = activeWork.slug;
@@ -118,7 +172,10 @@ export function createShopModals(ctx) {
         <span class="dr-tab-id">${esc(w.id)}</span>
         <span>${esc(w.title)}</span>
       </button>
-    `).join('');
+    `).join('') + `
+      <button type="button" class="dr-tab dr-upload-btn" id="dr-upload-trigger" title="上传个人照片到暗房与 3D 灯箱">+ 上传底片</button>
+      <input type="file" id="dr-upload-input" accept="image/*" multiple hidden />
+    `;
 
     tabsEl.querySelectorAll('[data-dr-work]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -131,12 +188,32 @@ export function createShopModals(ctx) {
         renderDarkroomViewer();
       });
     });
+    const drUploadInput = tabsEl.querySelector('#dr-upload-input');
+    tabsEl.querySelector('#dr-upload-trigger')?.addEventListener('click', () => drUploadInput?.click());
+    drUploadInput?.addEventListener('change', (e) => {
+      if (e.target.files?.length) handleDarkroomUploadFiles(e.target.files, false);
+      e.target.value = '';
+    });
 
     if (cur) {
       const token = ++state.darkroomLoadingToken;
       mainImg.alt = cur.alt || cur.cap;
       capMain.textContent = cur.cap;
-      capCredit.textContent = cur.credit ? `摄影致谢：${cur.credit}` : `${activeWork.medium || ''}`;
+      capCredit.innerHTML = cur.isCustom
+        ? `${esc(cur.credit || '')} <button type="button" class="dr-delete-btn" id="dr-delete-custom-btn">删除此张</button>`
+        : esc(cur.credit ? `摄影致谢：${cur.credit}` : `${activeWork.medium || ''}`);
+      capCredit.querySelector('#dr-delete-custom-btn')?.addEventListener('click', () => {
+        const nextPhotos = deleteCustomPhoto(cur.id);
+        playWoodTapSound();
+        onCustomPhotosChanged?.(nextPhotos);
+        showToast('已从自摄暗房移出此张底片');
+        if (!nextPhotos.length) {
+          state.darkroomWorkSlug = 'still-water';
+          state.selectedWorkSlug = 'still-water';
+        }
+        renderDarkroomViewer();
+        renderExhibitDeck(true);
+      });
       if (mainImg.dataset.loadedSrc === cur.src) {
         if (imgWrap) imgWrap.classList.remove('is-loading');
         if (loadingEl) loadingEl.hidden = true;
@@ -221,10 +298,11 @@ export function createShopModals(ctx) {
   }
 
   function stepDarkroomPhoto(delta) {
-    const works = archive().works || [];
+    const works = getAllWorks();
     const activeWork = works.find((w) => w.slug === state.darkroomWorkSlug) || works[0];
-    if (!activeWork || !activeWork.photos?.length) return;
-    const n = activeWork.photos.length;
+    const photos = getWorkPhotos(activeWork);
+    if (!photos.length) return;
+    const n = photos.length;
     state.darkroomPhotoIdx = (state.darkroomPhotoIdx + delta + n) % n;
     state.darkroomZoomed = false;
     state.darkroomPanX = 0;
@@ -520,7 +598,7 @@ export function createShopModals(ctx) {
     if (exId === 'singularity') {
       const isDoppler = Boolean(state.singularityDoppler);
       body.innerHTML = `
-        <p class="deck-lead">天窗启星穹，黄铜浑天环中心实时积分史瓦西弯曲光线，吸积盘绕事件视界作开普勒旋舞。</p>
+        <p class="deck-lead">天窗启星穹，漆黑奇点悬于暗室中央，实时积分史瓦西弯曲光线，吸积盘绕事件视界作开普勒旋舞。</p>
         <div class="pill-row">
           <button type="button" class="chip-btn${!isDoppler ? ' is-active' : ''}" data-bh-mode="warm">星际暖金</button>
           <button type="button" class="chip-btn${isDoppler ? ' is-active' : ''}" data-bh-mode="doppler">物理多普勒</button>
@@ -546,22 +624,27 @@ export function createShopModals(ctx) {
     const ex = { id: exId };
 
     if (ex.id === 'photo') {
-      const works = archive().works || [];
+      const works = getAllWorks();
       body.innerHTML = `
-        <p class="deck-lead">灯箱已滑出底片匣，点选作品进入全屏暗房高清观片台。</p>
+        <p class="deck-lead">灯箱已滑出底片匣，点选作品进入全屏暗房，也可上传你的照片投影至 3D 灯箱。</p>
         <div class="work-grid">
-          ${works.map((w) => `
-            <button type="button" class="work-card${w.slug === state.selectedWorkSlug ? ' is-active' : ''}" data-open-work="${esc(w.slug)}">
-              <img src="${esc(imgSrc(w.cover, 640))}" alt="${esc(w.title)}" loading="lazy" />
-              <div class="work-card-meta">
-                <span>${esc(w.id)} · ${esc(w.year || '')}</span>
-                <strong>${esc(w.title)}</strong>
-              </div>
-            </button>
-          `).join('')}
+          ${works.map((w) => {
+            const thumb = w._customPhotos ? (w._customPhotos[0]?.thumbUrl || w._customPhotos[0]?.mainUrl) : imgSrc(w.cover, 640);
+            return `
+              <button type="button" class="work-card${w.slug === state.selectedWorkSlug ? ' is-active' : ''}${w._customPhotos ? ' is-custom' : ''}" data-open-work="${esc(w.slug)}">
+                <img src="${esc(thumb)}" alt="${esc(w.title)}" loading="lazy" />
+                <div class="work-card-meta">
+                  <span>${esc(w.id)} · ${esc(w.year || '')}</span>
+                  <strong>${esc(w.title)}</strong>
+                </div>
+              </button>
+            `;
+          }).join('')}
         </div>
         <div class="deck-actions">
           <button type="button" class="hud-btn hud-btn-primary" id="btn-open-darkroom-now">开启暗房观片台 ↗</button>
+          <button type="button" class="hud-btn dr-upload-btn" id="btn-upload-darkroom-photo">+ 上传照片</button>
+          <input type="file" id="deck-photo-upload-input" accept="image/*" multiple hidden />
         </div>
       `;
       body.querySelectorAll('[data-open-work]').forEach((btn) => {
@@ -571,6 +654,12 @@ export function createShopModals(ctx) {
         });
       });
       body.querySelector('#btn-open-darkroom-now')?.addEventListener('click', () => openDarkroomViewer(state.selectedWorkSlug, 0));
+      const upInput = body.querySelector('#deck-photo-upload-input');
+      body.querySelector('#btn-upload-darkroom-photo')?.addEventListener('click', () => upInput?.click());
+      upInput?.addEventListener('change', (e) => {
+        if (e.target.files?.length) handleDarkroomUploadFiles(e.target.files, true);
+        e.target.value = '';
+      });
       return;
     }
 

@@ -1,19 +1,20 @@
 import * as THREE from './vendor/three/three.module.js';
 
 /**
- * Real-Time Schwarzschild Gravitational-Lensing Black Hole & Geodesic Stardust Stream
- * - Physically integrates 3D null geodesics in Cartesian Schwarzschild spacetime (Velocity-Verlet)
- * - Features continuous Keplerian accretion filaments, razor-sharp photon sphere,
- *   toggleable Relativistic Doppler beaming (warm Gargantua vs cyan/crimson redshift),
- *   and interactive 3D geodesic stardust infall.
+ * v4.3 Cinematic Volumetric Schwarzschild Black Hole (Interstellar Gargantua)
+ * - 112-step Cartesian Velocity-Verlet null geodesic integration
+ * - Volumetric flared accretion slab with high-frequency polar-sheared plasma filaments
+ *   and dark turbulent dust absorption lanes (zero cotton-candy blobs, zero t=180s moire)
+ * - Relativistic Doppler beaming, dual razor photon sphere, spacetime lensing arcs,
+ *   plus soft molten-gold corona glow and shadow-guarded 3D geodesic stardust
  */
 export function buildBlackHoleAct(dpr = 1) {
   const group = new THREE.Group();
   group.name = 'QZ_Phase3_Schwarzschild_BlackHole';
 
-  const R_WORLD = 1.32;
-  const R_ENV = 17.5;
-  const TILT_X = 0.24;
+  const R_WORLD = 1.44;
+  const R_ENV = 19.5;
+  const TILT_X = 0.25;
   const TILT_Z = -0.11;
   const diskEuler = new THREE.Euler(TILT_X, 0.0, TILT_Z, 'XYZ');
   const diskQuat = new THREE.Quaternion().setFromEuler(diskEuler);
@@ -23,10 +24,10 @@ export function buildBlackHoleAct(dpr = 1) {
     uLocalCamPos: { value: new THREE.Vector3(0.0, 0.34, 4.1) },
     uDoppler: { value: 0.0 },
     uPulse: { value: 0.0 },
-    uPulseR: { value: 15.0 }
+    uPulseR: { value: 16.0 }
   };
 
-  const volumeGeo = new THREE.SphereGeometry(R_WORLD, 64, 48);
+  const volumeGeo = new THREE.SphereGeometry(R_WORLD, 72, 54);
   const volumeMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -52,8 +53,8 @@ export function buildBlackHoleAct(dpr = 1) {
 
       varying vec3 vLocalPos;
 
-      const float R_WORLD = 1.32;
-      const float R_ENV = 17.5;
+      const float R_WORLD = 1.44;
+      const float R_ENV = 19.5;
       const float WORLD_TO_RS = R_ENV / R_WORLD;
 
       float hash21(vec2 p) {
@@ -79,39 +80,123 @@ export function buildBlackHoleAct(dpr = 1) {
         );
       }
 
-      float fbm2(vec2 p) {
+      float fbm3(vec2 p) {
         float sum = 0.0;
         float amp = 0.54;
         mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
           sum += amp * noise2(p);
-          p = rot * p * 2.06 + vec2(3.7, 1.9);
+          p = rot * p * 2.08 + vec2(3.7, 1.9);
           amp *= 0.48;
         }
         return sum;
       }
 
-      // Apply exact inverse tilt (-TILT_Z -> -TILT_X) so accretion disk sits in y == 0 plane cleanly
+      vec2 rotVec(vec2 v, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+      }
+
+      // Exact inverse tilt (-TILT_Z -> -TILT_X) so accretion slab sits in y == 0
       vec3 toDiskFrame(vec3 v) {
         float cz = cos(0.11), sz = sin(0.11);
         vec3 v1 = vec3(v.x * cz - v.y * sz, v.x * sz + v.y * cz, v.z);
-        float cx = cos(-0.24), sx = sin(-0.24);
+        float cx = cos(-0.25), sx = sin(-0.25);
         return vec3(v1.x, v1.y * cx - v1.z * sx, v1.y * sx + v1.z * cx);
       }
 
-      vec3 sampleLensedStarfield(vec3 dir, float lensWeight) {
+      // Seam-free high-frequency polar-sheared MHD filaments + dark dust lanes (zero cotton-candy, zero t=180s moire)
+      void sampleDiskPlasma(
+        vec3 pos,
+        vec3 rayDir,
+        float heightFrac,
+        out vec3 outColor,
+        out float outDensity,
+        out float outDust
+      ) {
+        float rHit = length(pos.xz);
+        float logR = log(max(1.0, rHit));
+        vec2 angVec = pos.xz / max(0.001, rHit);
+
+        // Two constant-rate spiral shear frames: d(angle)/dr is time-invariant!
+        vec2 uA = rotVec(angVec, uTime * 0.22 + logR * 3.45);
+        vec2 uB = rotVec(angVec, uTime * 0.38 + logR * 5.20);
+        vec2 uC = rotVec(angVec, -uTime * 0.14 + logR * 2.15);
+
+        // Long sweeping azimuth strands sliced into razor-sharp radial filaments without hard outer ring cutoff
+        float f1 = fbm3(vec2(uA.x * 2.4 + logR * 9.5, uA.y * 2.4 + logR * 3.2));
+        float f2 = fbm3(vec2(uB.x * 4.2 + logR * 17.5, uB.y * 4.2 - logR * 5.0));
+        float fineArc = 0.5 + 0.5 * sin(logR * 22.0 + uB.x * 4.6 + uB.y * 4.4 + f1 * 4.2);
+        float strandRaw = mix(0.58 * f1 + 0.42 * f2, 0.44 * f1 + 0.32 * f2 + 0.28 * fineArc, 0.40 + 0.60 * f1);
+        float shearStrand = pow(clamp(strandRaw, 0.0, 1.0), 1.48);
+
+        // Smooth gradual outer disk falloff + silky vertical profile
+        float innerHeat = exp(-max(0.0, rHit - 2.18) * 0.44);
+        float radEnv = smoothstep(2.15, 2.70, rHit) * pow(smoothstep(16.5, 5.2, rHit), 1.35);
+        float vertEnv = exp(-heightFrac * heightFrac * 3.6);
+        float iscoCollar = exp(-pow((rHit - 2.40) / 0.28, 2.0));
+
+        // Turbulent dark absorbing dust streaks breaking bright gold into cinematic filaments
+        float dustNoise = fbm3(vec2(uC.x * 2.6 + logR * 13.0, uC.y * 2.6 + 4.1));
+        outDust = smoothstep(0.50, 0.78, dustNoise) * smoothstep(3.2, 7.5, rHit) * smoothstep(15.8, 10.5, rHit) * vertEnv;
+
+        float filamentIntensity = smoothstep(0.16, 0.88, shearStrand * (0.68 + 0.52 * innerHeat)) + iscoCollar * 0.42;
+
+        // Relativistic Doppler beaming g
+        vec3 velDir = normalize(vec3(-pos.z, 0.0, pos.x) + vec3(1e-5, 0.0, 0.0));
+        float beta = clamp(sqrt(0.58 / max(0.82, rHit - 1.0)), 0.0, 0.64);
+        float cosA = dot(velDir, -rayDir);
+        float g = sqrt(max(0.08, 1.0 - beta * beta)) / max(0.22, 1.0 - beta * cosA);
+
+        // High-contrast Gargantua blackbody spectrum
+        float heat = clamp(filamentIntensity * 0.54 + innerHeat * 0.66 + iscoCollar * 0.25, 0.0, 1.0);
+        vec3 scorchEmber = vec3(0.30, 0.028, 0.004);
+        vec3 fieryOrange = vec3(1.55, 0.38, 0.032);
+        vec3 moltenGold = vec3(2.85, 1.42, 0.30);
+        vec3 whiteHot = vec3(4.50, 3.55, 2.35);
+
+        vec3 warmGrad = mix(scorchEmber, fieryOrange, smoothstep(0.04, 0.38, heat));
+        warmGrad = mix(warmGrad, moltenGold, smoothstep(0.36, 0.72, heat));
+        warmGrad = mix(warmGrad, whiteHot, smoothstep(0.70, 0.98, heat));
+        vec3 warmCol = warmGrad * pow(clamp(g, 0.40, 1.82), 1.95);
+
+        // Physical Doppler toggle (Blue-white approaching vs deep crimson receding)
+        vec3 dopplerBlue = vec3(1.30, 2.05, 3.10);
+        vec3 dopplerRed = vec3(0.92, 0.11, 0.022);
+        vec3 shiftTint = mix(dopplerRed, dopplerBlue, smoothstep(0.72, 1.32, g));
+        vec3 dopplerCol = mix(shiftTint, vec3(2.85, 2.95, 3.40), innerHeat * smoothstep(0.92, 1.45, g) * 0.75)
+          * pow(clamp(g, 0.36, 1.85), 2.30);
+
+        vec3 plasmaCol = mix(warmCol, dopplerCol, clamp(uDoppler, 0.0, 1.0));
+        plasmaCol *= (0.36 + 1.35 * filamentIntensity);
+
+        // Stardust infall shockwave flare
+        float flareDist = abs(rHit - uPulseR);
+        float flare = exp(-flareDist * flareDist * 0.48) * uPulse * (0.55 + 0.85 * f2);
+        vec3 flareCol = mix(vec3(3.2, 2.1, 0.9), vec3(1.4, 2.3, 3.1), uDoppler * 0.65);
+        plasmaCol += flareCol * flare * 1.95;
+
+        outColor = plasmaCol;
+        outDensity = clamp(radEnv * vertEnv * (0.20 + 0.88 * filamentIntensity + flare * 0.42), 0.0, 1.0);
+      }
+
+      vec3 sampleLensedStarfield(vec3 dir, float lensWeight, float deflectMag) {
         vec3 n = normalize(dir + vec3(1e-5));
-        float band = exp(-pow(abs(n.y * 1.7 + n.x * 0.42), 1.6));
-        float neb = fbm2(vec2(n.x * 3.8 + n.z * 2.2, n.y * 4.2));
-        vec3 bg = mix(vec3(0.012, 0.018, 0.052), vec3(0.24, 0.14, 0.22), band * (0.45 + 0.55 * neb));
-        bg += vec3(0.22, 0.12, 0.05) * exp(-pow((n.y + 0.08) * 5.0, 2.0)) * neb * lensWeight;
-        vec3 cell = floor(n * 42.0);
-        vec3 f = fract(n * 42.0) - 0.5;
+        float band = exp(-pow(abs(n.y * 1.65 + n.x * 0.42), 1.65));
+        float neb = fbm3(vec2(n.x * 3.4 + n.z * 2.1, n.y * 3.8));
+        vec3 bg = mix(vec3(0.008, 0.011, 0.026), vec3(0.18, 0.095, 0.14), band * (0.40 + 0.60 * neb));
+        bg += vec3(0.32, 0.15, 0.045) * exp(-pow((n.y + 0.06) * 4.5, 2.0)) * neb * lensWeight;
+
+        // Tangentially sheared star streaks around Einstein ring
+        float shear = 1.0 + clamp(deflectMag * 1.65, 0.0, 3.5);
+        vec3 stCoord = vec3(n.x * 46.0, n.y * 46.0 / shear, n.z * 46.0);
+        vec3 cell = floor(stCoord);
+        vec3 f = fract(stCoord) - 0.5;
         float h = hash31(cell);
-        if (h > 0.915) {
-          float pin = exp(-dot(f, f) * 30.0);
-          vec3 stCol = mix(vec3(0.80, 0.90, 1.0), vec3(1.0, 0.84, 0.54), fract(h * 19.7));
-          bg += stCol * pin * (1.35 + 0.75 * sin(uTime * 1.9 + h * 90.0));
+        if (h > 0.922) {
+          float pin = exp(-dot(f, f) * 26.0);
+          vec3 stCol = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.82, 0.48), fract(h * 19.7));
+          bg += stCol * pin * (1.25 + 0.65 * sin(uTime * 1.7 + h * 90.0));
         }
         return bg;
       }
@@ -122,12 +207,10 @@ export function buildBlackHoleAct(dpr = 1) {
         vec3 rd = normalize(backRs - ro);
         vec3 rdOrig = rd;
 
-        // Smooth silhouette fade strictly near outer integration sphere boundary
         float impactB = length(cross(ro, rd));
-        float edgeFade = smoothstep(R_ENV * 0.988, R_ENV * 0.86, impactB);
+        float edgeFade = smoothstep(R_ENV * 0.990, R_ENV * 0.85, impactB);
         if (edgeFade <= 0.002) discard;
 
-        // Intersect outer integration sphere if camera is outside R_ENV
         float rCam = length(ro);
         vec3 p = ro;
         if (rCam > R_ENV) {
@@ -149,12 +232,12 @@ export function buildBlackHoleAct(dpr = 1) {
         float minR = length(p);
         float photonAccum = 0.0;
 
-        for (int stepIdx = 0; stepIdx < 96; stepIdx++) {
+        for (int stepIdx = 0; stepIdx < 120; stepIdx++) {
           float r2 = max(1e-4, dot(p, p));
           float r = sqrt(r2);
           minR = min(minR, r);
 
-          float ds = clamp(0.052 * r, 0.026, 0.42);
+          float ds = clamp(0.036 * r, 0.016, 0.32);
 
           float invR = inversesqrt(r2);
           float invR5 = invR * invR * invR * invR * invR;
@@ -173,9 +256,9 @@ export function buildBlackHoleAct(dpr = 1) {
           float segMinR = length(p + seg * tSeg);
           minR = min(minR, segMinR);
 
-          // Grazing photon-ring limb glow strictly outside critical capture radius (keeps shadow pitch-black!)
-          float pShell = exp(-pow((r - 1.525) / 0.085, 2.0)) * smoothstep(2.46, 2.66, impactB);
-          photonAccum += pShell * ds * 0.16 * transmittance;
+          // Photon sphere limb glow outside capture critical impact parameter
+          float pShell = exp(-pow((r - 1.515) / 0.072, 2.0)) * smoothstep(2.48, 2.66, impactB);
+          photonAccum += pShell * ds * 0.18 * transmittance;
 
           // Event Horizon Capture
           if (rNext < 1.03) {
@@ -183,101 +266,66 @@ export function buildBlackHoleAct(dpr = 1) {
             break;
           }
 
-          // Sweeping 6x Wide Equatorial Accretion Disk + Tall Gravitational Lensing Arches
-          if (p.y * pNext.y <= 0.0) {
-            float denom = max(1e-5, abs(p.y) + abs(pNext.y));
-            vec3 pHit = mix(p, pNext, abs(p.y) / denom);
-            float rHit = length(pHit.xz);
-            if (rHit > 2.22 && rHit < 16.0) {
-              // Bounded-twist dual-speed Keplerian layers -> ZERO long-term moire shear!
-              float innerHeat = exp(-max(0.0, rHit - 2.25) * 0.34);
-              float angA = uTime * 0.28 + log(max(1.0, rHit)) * 2.05;
-              float caA = cos(angA), saA = sin(angA);
-              vec2 rotA = vec2(pHit.x * caA - pHit.z * saA, pHit.x * saA + pHit.z * caA);
+          // Volumetric Flared Accretion Slab with smooth Gaussian boundary + exact midplane crossing
+          vec3 pMid = (p + pNext) * 0.5;
+          float rMid = length(pMid.xz);
+          float diskH = 0.068 + 0.038 * max(0.0, rMid - 2.15);
+          bool crossed = (p.y * pNext.y <= 0.0);
 
-              float angB = uTime * 0.56 + log(max(1.0, rHit)) * 2.85;
-              float caB = cos(angB), saB = sin(angB);
-              vec2 rotB = vec2(pHit.x * caB - pHit.z * saB, pHit.x * saB + pHit.z * caB);
-
-              float grazing = smoothstep(0.04, 0.34, abs(v.y));
-              float detail = mix(0.32, 1.0, grazing);
-
-              float n1 = fbm2(rotA * 0.48);
-              float n2 = fbm2(rotB * 0.96 + vec2(3.1, -1.4));
-              float nMix = mix(n1, n2, clamp(innerHeat * 0.72 + 0.16, 0.0, 1.0));
-              float rings = 0.58 + 0.42 * sin(rHit * 1.32 - uTime * 0.48 + n1 * 2.4) * detail;
-              float plasma = smoothstep(0.10, 0.92, 0.62 * nMix + 0.26 * rings + 0.12 * n2 * detail);
-
-              float radEnv = smoothstep(2.22, 3.05, rHit) * smoothstep(16.0, 7.6, rHit);
-
-              // Relativistic Doppler Beaming Factor g (prograde approaching side vs receding ember side)
-              vec3 velDir = normalize(vec3(-pHit.z, 0.0, pHit.x) + vec3(1e-5, 0.0, 0.0));
-              float beta = clamp(sqrt(0.55 / max(0.85, rHit - 1.0)), 0.0, 0.62);
-              float cosA = dot(velDir, -vNext);
-              float g = sqrt(max(0.08, 1.0 - beta * beta)) / max(0.24, 1.0 - beta * cosA);
-
-              // Interstellar Gargantua: Crimson outer ember -> Molten gold-orange -> Blinding white-gold ISCO
-              float heat = clamp(plasma * 0.56 + innerHeat * 0.68, 0.0, 1.0);
-              vec3 emberCol = vec3(0.72, 0.14, 0.025);
-              vec3 moltenGold = vec3(2.15, 0.92, 0.18);
-              vec3 whiteHot = vec3(2.95, 2.38, 1.58);
-              vec3 warmGrad = mix(emberCol, moltenGold, smoothstep(0.06, 0.62, heat));
-              warmGrad = mix(warmGrad, whiteHot, smoothstep(0.58, 0.96, heat));
-              vec3 warmCol = warmGrad * pow(clamp(g, 0.48, 1.65), 1.55);
-
-              // Physical Doppler shift toggle (Cyan-White approaching vs Crimson receding)
-              vec3 dopplerBlue = vec3(1.35, 1.92, 2.55);
-              vec3 dopplerRed = vec3(1.05, 0.16, 0.04);
-              vec3 shiftTint = mix(dopplerRed, dopplerBlue, smoothstep(0.74, 1.34, g));
-              vec3 dopplerCol = mix(shiftTint, vec3(2.25, 2.35, 2.55), innerHeat * smoothstep(0.95, 1.45, g) * 0.68)
-                * pow(clamp(g, 0.42, 1.75), 2.15);
-
-              vec3 diskCol = mix(warmCol, dopplerCol, clamp(uDoppler, 0.0, 1.0));
-              diskCol *= (0.44 + 1.15 * plasma + 0.52 * innerHeat);
-
-              // Interactive Stardust Infall Plasma Wave
-              float flareDist = abs(rHit - uPulseR);
-              float flare = exp(-flareDist * flareDist * 0.55) * uPulse * (0.65 + 0.65 * n2);
-              vec3 flareCol = mix(vec3(2.6, 1.85, 0.85), vec3(1.30, 2.10, 2.55), uDoppler * 0.65);
-              diskCol += flareCol * flare * 1.65;
-
-              float dAlpha = clamp(radEnv * (0.28 + 0.72 * plasma + flare * 0.45) * 0.90, 0.0, 0.96);
-              accumCol += transmittance * diskCol * dAlpha;
-              transmittance *= (1.0 - dAlpha * 0.76);
-              if (transmittance < 0.015) break;
+          if ((abs(pMid.y) < diskH * 1.45 || crossed) && rMid > 2.12 && rMid < 16.5) {
+            vec3 sampleP = pMid;
+            if (crossed) {
+              float denom = max(1e-5, abs(p.y) + abs(pNext.y));
+              sampleP = mix(p, pNext, abs(p.y) / denom);
             }
+            float hFrac = crossed ? 0.0 : clamp(abs(sampleP.y) / max(0.04, diskH), 0.0, 1.45);
+            float slabFade = crossed ? 1.0 : smoothstep(1.45, 0.15, hFrac);
+
+            vec3 pCol;
+            float pDens, pDust;
+            sampleDiskPlasma(sampleP, vNext, hFrac, pCol, pDens, pDust);
+
+            float stepWeight = (crossed
+              ? 0.68
+              : clamp(ds / max(0.20, diskH * 2.0), 0.08, 0.30)) * slabFade;
+            float emitAlpha = clamp(pDens * stepWeight, 0.0, 0.88);
+            float dustAbsorb = clamp(pDust * stepWeight * 0.62, 0.0, 0.52);
+
+            accumCol += transmittance * pCol * emitAlpha * (1.0 - dustAbsorb * 0.68);
+            transmittance *= (1.0 - clamp(emitAlpha * 0.68 + dustAbsorb, 0.0, 0.90));
+            if (transmittance < 0.014) break;
           }
 
           p = pNext;
           v = vNext;
-          if (rNext > R_ENV + 0.30 && stepIdx > 4) {
-            break;
-          }
+          if (rNext > R_ENV + 0.30 && stepIdx > 4) break;
         }
 
-        // Razor-Sharp Dual Photon Ring (n=1 primary fire edge + n=2 hairline inner blade)
-        float ring1 = (1.0 - absorbed) * exp(-pow((minR - 1.525) / 0.058, 2.0));
-        float ring2 = (1.0 - absorbed) * exp(-pow((minR - 1.485) / 0.024, 2.0));
-        vec3 ringTint = mix(vec3(2.55, 1.75, 0.78), vec3(1.40, 1.95, 2.55), uDoppler * 0.50);
-        accumCol += ringTint * (ring1 * 1.90 + ring2 * 1.45 + photonAccum * (1.0 + uPulse * 1.15));
+        // Dual Razor Photon Ring
+        float ring1 = (1.0 - absorbed) * exp(-pow((minR - 1.515) / 0.046, 2.0));
+        float ring2 = (1.0 - absorbed) * exp(-pow((minR - 1.478) / 0.019, 2.0));
+        vec3 ringTint = mix(vec3(3.15, 2.05, 0.86), vec3(1.45, 2.10, 2.95), uDoppler * 0.52);
+        accumCol += ringTint * (ring1 * 2.15 + ring2 * 1.65 + photonAccum * (1.05 + uPulse * 1.25));
 
-        // Gravitational-Lensed Deep-Space Nebula & Einstein Ring Starfield
+        // Gravitational-Lensed Deep Space Rift & Einstein Star Arcs (shields window grid from flattening shadow!)
+        float abyssMask = smoothstep(R_ENV * 0.94, 4.0, impactB) * 0.86;
         if (absorbed < 0.5) {
           float deflect = length(v - rdOrig);
-          float lensMask = smoothstep(0.08, 0.62, deflect);
-          accumCol += transmittance * sampleLensedStarfield(v, lensMask) * lensMask;
+          float lensMask = smoothstep(0.05, 0.58, deflect);
+          vec3 lensedBg = sampleLensedStarfield(v, lensMask, deflect);
+          accumCol += transmittance * lensedBg * max(lensMask, abyssMask * 0.25);
         }
 
-        // Preserve pure pitch-black event horizon silhouette while keeping foreground crossed disk bright
+        // Pure Pitch-Black Event Horizon Silhouette
         if (absorbed > 0.5) {
-          accumCol *= (1.0 - transmittance * 0.985);
+          accumCol *= (1.0 - transmittance * 0.996);
         }
 
         float lum = dot(accumCol, vec3(0.299, 0.587, 0.114));
-        float nonShadowAlpha = clamp(max(1.0 - transmittance, lum * 1.25), 0.0, 1.0) * edgeFade;
-        float finalAlpha = max(absorbed, nonShadowAlpha);
+        float diskAlpha = clamp(max(1.0 - transmittance, lum * 1.15), 0.0, 1.0);
+        float finalAlpha = max(absorbed, max(diskAlpha, abyssMask)) * edgeFade;
 
-        vec3 finalCol = clamp(accumCol, vec3(0.0), vec3(3.6));
+        vec3 finalCol = clamp(accumCol, vec3(0.0), vec3(4.8));
         if (finalAlpha < 0.004) discard;
         gl_FragColor = vec4(finalCol, finalAlpha);
         #include <colorspace_fragment>
@@ -290,7 +338,50 @@ export function buildBlackHoleAct(dpr = 1) {
   volumeMesh.renderOrder = 3;
   group.add(volumeMesh);
 
-  // 2. 3D Geodesic Stardust Infall Stream (24 Ambient + 48 Burst Comet-Spiral Particles)
+  // Subtle Soft Molten-Gold Volumetric Corona & Cinema Glint Billboard
+  const coronaMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uDoppler: uniforms.uDoppler,
+      uPulse: uniforms.uPulse
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uDoppler;
+      uniform float uPulse;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        // Hollow core so event horizon shadow stays dead pitch black!
+        float shadowCut = smoothstep(0.14, 0.34, r);
+        float outerGlow = exp(-pow(r * 2.65, 2.0)) * shadowCut * 0.42;
+        float glintY = exp(-abs(p.y) * 22.0) * exp(-pow((p.x + 0.14) * 2.1, 2.0)) * smoothstep(0.18, 0.36, r) * 0.24;
+        vec3 colWarm = vec3(1.65, 0.72, 0.18);
+        vec3 colDopp = vec3(0.95, 1.45, 2.05);
+        vec3 tint = mix(colWarm, colDopp, uDoppler * 0.65);
+        float strength = (outerGlow + glintY) * (1.0 + uPulse * 0.55);
+        gl_FragColor = vec4(tint * strength, strength);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const coronaMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.85, 3.85), coronaMat);
+  coronaMesh.name = 'BlackHole_Corona';
+  coronaMesh.renderOrder = 2;
+  group.add(coronaMesh);
+
+  // 2. 3D Geodesic Stardust Infall Stream (guarded outside black shadow radius!)
   const PARTICLE_COUNT = 72;
   const pPos = new Float32Array(PARTICLE_COUNT * 3);
   const pCol = new Float32Array(PARTICLE_COUNT * 3);
@@ -307,17 +398,17 @@ export function buildBlackHoleAct(dpr = 1) {
     const isBurst = i >= 24;
     particles.push({
       isBurst,
-      r: isBurst ? 1.26 : (0.36 + rand() * 0.84),
+      r: isBurst ? 1.38 : (0.68 + rand() * 0.68),
       theta: rand() * Math.PI * 2,
       yOff: (rand() - 0.5) * 0.036,
       speed: 0.8 + rand() * 0.5,
       active: !isBurst,
       age: 0,
       life: 1.85 + rand() * 0.65,
-      size: isBurst ? (1.8 + rand() * 1.9) : (0.85 + rand() * 0.95)
+      size: isBurst ? (1.7 + rand() * 1.8) : (0.8 + rand() * 0.85)
     });
     pSize[i] = particles[i].size;
-    pAlpha[i] = isBurst ? 0.0 : 0.72;
+    pAlpha[i] = isBurst ? 0.0 : 0.68;
   }
 
   const pGeo = new THREE.BufferGeometry();
@@ -340,9 +431,13 @@ export function buildBlackHoleAct(dpr = 1) {
       uniform float uScale;
       void main() {
         vColor = color;
-        vAlpha = aAlpha;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(24.0 * aSize * uScale / max(1.0, -mv.z), 0.0, 22.0);
+        vec4 centerMv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        // Hide particles projected inside the dark Event Horizon shadow disc!
+        float screenRad = length(mv.xy - centerMv.xy);
+        float shadowGuard = smoothstep(0.24, 0.36, screenRad);
+        vAlpha = aAlpha * shadowGuard;
+        gl_PointSize = clamp(22.0 * aSize * uScale / max(1.0, -mv.z), 0.0, 18.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -367,7 +462,7 @@ export function buildBlackHoleAct(dpr = 1) {
 
   let targetDoppler = 0.0;
   let pulseStrength = 0.0;
-  let pulseRadiusRs = 15.0;
+  let pulseRadiusRs = 16.0;
   let timeOffset = 0.0;
   const _tmpCamLocal = new THREE.Vector3();
   const _tmpP = new THREE.Vector3();
@@ -382,14 +477,14 @@ export function buildBlackHoleAct(dpr = 1) {
 
   function triggerStardustInfall() {
     pulseStrength = 1.0;
-    pulseRadiusRs = 15.0;
+    pulseRadiusRs = 16.0;
     const baseAngle = Math.random() * Math.PI * 2;
     let bIdx = 0;
     for (const pt of particles) {
       if (!pt.isBurst) continue;
       pt.active = true;
       pt.age = -bIdx * 0.016;
-      pt.r = 1.05 + (bIdx / 48) * 0.22;
+      pt.r = 1.16 + (bIdx / 48) * 0.24;
       pt.theta = baseAngle + bIdx * 0.055 + (Math.random() - 0.5) * 0.14;
       pt.yOff = (Math.random() - 0.5) * 0.032;
       pt.speed = 1.15 + Math.random() * 0.45;
@@ -404,6 +499,7 @@ export function buildBlackHoleAct(dpr = 1) {
     if (camera) {
       volumeMesh.worldToLocal(_tmpCamLocal.copy(camera.position));
       uniforms.uLocalCamPos.value.copy(_tmpCamLocal);
+      coronaMesh.quaternion.copy(camera.quaternion);
     }
 
     if (pulseStrength > 0.001) {
@@ -428,21 +524,21 @@ export function buildBlackHoleAct(dpr = 1) {
           continue;
         }
         const prog = pt.age / pt.life;
-        if (prog >= 1.0 || pt.r <= 0.23) {
+        if (prog >= 1.0 || pt.r <= 0.34) {
           pt.active = false;
           pAlpha[i] = 0.0;
           continue;
         }
-        const omega = 2.2 * Math.pow(0.68 / Math.max(0.22, pt.r), 1.35) * pt.speed;
+        const omega = 2.0 * Math.pow(0.76 / Math.max(0.30, pt.r), 1.35) * pt.speed;
         pt.theta += omega * stepDt;
         pt.r -= stepDt * (0.36 + 0.48 * prog) * pt.speed;
-        pAlpha[i] = Math.sin(Math.min(1, prog) * Math.PI) * 0.95;
+        pAlpha[i] = Math.sin(Math.min(1, prog) * Math.PI) * 0.90;
       } else {
-        const omega = 0.55 * Math.pow(0.75 / Math.max(0.24, pt.r), 1.2) * pt.speed;
+        const omega = 0.52 * Math.pow(0.84 / Math.max(0.32, pt.r), 1.2) * pt.speed;
         pt.theta += omega * stepDt;
         pt.r -= stepDt * 0.052 * pt.speed;
-        if (pt.r < 0.34) pt.r = 1.20;
-        pAlpha[i] = Math.sin(((pt.r - 0.34) / 0.86) * Math.PI) * 0.42;
+        if (pt.r < 0.66) pt.r = 1.36;
+        pAlpha[i] = Math.sin(((pt.r - 0.66) / 0.70) * Math.PI) * 0.42;
       }
 
       _tmpP.set(pt.r * Math.cos(pt.theta), pt.yOff, pt.r * Math.sin(pt.theta)).applyQuaternion(diskQuat);
@@ -450,7 +546,7 @@ export function buildBlackHoleAct(dpr = 1) {
       pPos[i * 3 + 1] = _tmpP.y;
       pPos[i * 3 + 2] = _tmpP.z;
 
-      const hot = 1.0 - Math.min(1.0, (pt.r - 0.19) / 0.48);
+      const hot = 1.0 - Math.min(1.0, (pt.r - 0.34) / 0.52);
       if (dopp > 0.2) {
         const approach = Math.max(0, Math.sin(pt.theta + 0.6));
         pCol[i * 3] = THREE.MathUtils.lerp(1.0, 0.72 + 0.55 * hot, approach * dopp);
@@ -458,8 +554,8 @@ export function buildBlackHoleAct(dpr = 1) {
         pCol[i * 3 + 2] = THREE.MathUtils.lerp(0.28, 1.35, approach * dopp);
       } else {
         pCol[i * 3] = 1.0 + 0.35 * hot;
-        pCol[i * 3 + 1] = 0.72 + 0.38 * hot;
-        pCol[i * 3 + 2] = 0.34 + 0.45 * hot;
+        pCol[i * 3 + 1] = 0.68 + 0.38 * hot;
+        pCol[i * 3 + 2] = 0.28 + 0.42 * hot;
       }
     }
     pGeo.attributes.position.needsUpdate = true;
@@ -470,11 +566,12 @@ export function buildBlackHoleAct(dpr = 1) {
   return {
     group,
     volumeMesh,
+    coronaMesh,
     stardustPoints,
     setTimeOffset,
     setDopplerMode,
     triggerStardustInfall,
-    getBloomTargets: () => [volumeMesh, stardustPoints],
+    getBloomTargets: () => [volumeMesh, coronaMesh, stardustPoints],
     update
   };
 }

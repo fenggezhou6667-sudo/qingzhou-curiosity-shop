@@ -420,11 +420,11 @@ export function buildRoomAct(dpr = 1) {
     return pt;
   };
   const exhibitLights = {
-    photo: addLight(0xffbc62, 4.4, 8.2, -3.25, 2.75, 0.55),
-    moyan: addLight(0xffb252, 3.3, 7.6, -1.65, 2.55, 0.05),
-    lab: addLight(0x48dab6, 3.8, 8.2, 2.15, 2.70, 0.05),
-    atlas: addLight(0x74e8d4, 4.8, 9.0, -0.35, 3.1, 0.85),
-    river: addLight(0x88b4ff, 4.0, 16.0, 0.0, 3.8, -7.8, 1.2)
+    photo: addLight(0xffbe74, 4.4, 8.4, -3.25, 2.75, 0.55),
+    moyan: addLight(0xffb662, 3.3, 7.8, -1.65, 2.55, 0.05),
+    lab: addLight(0xffca84, 4.1, 8.4, 2.15, 2.70, 0.05),
+    atlas: addLight(0x88eed8, 4.8, 9.0, -0.35, 3.1, 0.85),
+    river: addLight(0x8cb8ff, 4.0, 16.0, 0.0, 3.8, -7.8, 1.2)
   };
   const windowRim = new THREE.DirectionalLight(0x6c94d8, 0.48);
   windowRim.position.set(0, 4.2, -9.5);
@@ -482,7 +482,7 @@ export function buildRoomAct(dpr = 1) {
   const blackHoleAct = buildBlackHoleAct(dpr);
   singularityMount.add(blackHoleAct.group);
 
-  const singularitySpot = new THREE.PointLight(0xffa448, 0.0, 10.5, 1.45);
+  const singularitySpot = new THREE.PointLight(0xff9638, 0.0, 11.0, 1.4);
   singularitySpot.position.set(0.0, 2.75, 0.85);
   group.add(singularitySpot);
 
@@ -853,16 +853,6 @@ export function buildRoomAct(dpr = 1) {
       const winR = namedObjects.get('Window_Right_Casement');
       if (winL) winL.position.x = captureBasePos(winL).x - 2.48 * morph.windowOpen;
       if (winR) winR.position.x = captureBasePos(winR).x + 2.48 * morph.windowOpen;
-
-      if (singularityMount.visible && !prefersReducedMotion) {
-        const spinMult = 1.0 + singPulse * 3.2;
-        const rOuter = namedObjects.get('Armillary_Outer_Ring');
-        const rMid = namedObjects.get('Armillary_Mid_Ring');
-        const rInner = namedObjects.get('Armillary_Inner_Ring');
-        if (rOuter) rOuter.rotation.y = elapsed * 0.22 * spinMult;
-        if (rMid) rMid.rotation.z = elapsed * 0.34 * spinMult;
-        if (rInner) rInner.rotation.x = elapsed * 0.48 * spinMult;
-      }
     }
 
     const atlasHit = hitMeshById.get('atlas');
@@ -880,7 +870,7 @@ export function buildRoomAct(dpr = 1) {
     if (singularityMount.visible) {
       blackHoleAct.update(elapsed, dt, camera, prefersReducedMotion);
     }
-    const targetSingLight = isSingularity ? (5.4 + singPulse * 3.5) : 0.0;
+    const targetSingLight = isSingularity ? (6.8 + singPulse * 3.5) : 0.0;
     singularitySpot.intensity += (targetSingLight - singularitySpot.intensity) * Math.min(1, dt * 5.0);
 
     // 1. Dynamic Gallery Spotlights & Wing Material Dimming (Fix #8: dramatic cosmic darkness in Singularity!)
@@ -918,19 +908,19 @@ export function buildRoomAct(dpr = 1) {
     for (const ex of ROOM_EXHIBITS) {
       const pt = exhibitLights[ex.id];
       if (!pt) continue;
-      let targetInt = ex.id === 'moyan' ? 2.8 : 3.6;
+      let targetInt = ex.id === 'moyan' ? 3.3 : 4.1;
       if (isSingularity) {
         targetInt = 0.08;
       } else if (focusedExhibitId) {
         if (focusedExhibitId === ex.id) {
-          targetInt = ex.id === 'moyan' ? 3.5 : 5.4;
+          targetInt = ex.id === 'moyan' ? 3.7 : 5.6;
         } else {
-          targetInt = 1.65;
+          targetInt = 1.85;
         }
       } else if (hoveredExhibitId === ex.id) {
-        targetInt = ex.id === 'moyan' ? 3.3 : 5.0;
+        targetInt = ex.id === 'moyan' ? 3.5 : 5.2;
       } else if (realm === 'atlas' && (ex.id === 'photo' || ex.id === 'moyan' || ex.id === 'lab')) {
-        targetInt *= 0.46;
+        targetInt *= 0.48;
       }
       pt.intensity += (targetInt - pt.intensity) * Math.min(1, dt * 6.5);
     }

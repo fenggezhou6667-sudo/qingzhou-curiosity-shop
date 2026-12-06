@@ -10,13 +10,13 @@
 | 项目属性 | 当前基线信息 |
 | :--- | :--- |
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
-| **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（已推送至 `origin/main`） |
-| **最近线上提交** | `6823448`（`v4.2` 综合精修与 Gargantua 黑洞版，及状态台账同步提交） |
-| **当前本地基线** | **v4.2 综合体验精修与 *Interstellar* Gargantua 暖烈金橙黑洞已推送上线**（向日葵闭合萼片 + 深夜玄关推门 + 去中缝铜扣闪烁 + 墨盐竖排书题 + 防穿屋顶钳位 + 山河真水平切面地井出场 + 双大金环浑天仪 + 奇点暗幕静默壁灯 + `6×` 宽黑体金橙 Gargantua 黑洞；`v42-01..07` 与 `verify-v4-2.mjs` 零报错通过） |
+| **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（上次推送至 `origin/main` 为 `3fb68da`） |
+| **最近线上提交** | `3fb68da`（`v4.2` + GitHub Pages 双任务部署修复） |
+| **当前本地基线** | **v4.3 黑洞体积重塑 + 液态夜河 + 南海诸岛鎏金附框 + 暗房拍照上传本地验收通过**（取消黑洞外双铜环 + 120 步体积拉丝等离子体 Gargantua + 锐利毛细碎波液态夜河/船尾波/朱红灯笼 + 南海诸岛鎏金附框/十段线/钓鱼岛/朱砂方印 + 暗房本地上传与 3D 灯箱实时投影；`v43-01..05` 零报错通过，本地 HTTP 预览服务运行中，待用户验收后确认推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
-| **下阶段定位** | **v4.2 线上已同步**：等待用户线上实机预览反馈后，如有需要继续微调迭代 |
+| **下阶段定位** | **v4.3 本地预览待确认推送**：已启动本地预览 `http://127.0.0.1:8788/`，等待用户实机预览及确认是否提供实体照片入库或 `git push` 更新线上 |
 
 ---
 
@@ -84,7 +84,8 @@
 | **Phase 4**<br>真中国 DEM 舆图 + 真 FBM/倒影夜河 | 抓取真实中国区高程瓦片烘焙 2K 青绿贴图/法线重造 `china-atlas.glb`；用真平面倒影+各向异性 FBM 水波重做夜河并精修多层江南垂柳 | AWS `elevation-tiles-prod` Terrarium DEM<br>Three.js 平面镜折射原理 + Lengyel 斜裁剪 + 各向异性域扭曲 FBM | `VIS-05`, `VIS-06`, `VIS-07`, `VIS-10` | **已完成并本地提交**（`5c6f688`） |
 | **Phase 5**<br>情感动线收官、双端校验与独立终审 | 清理旧文案并完善《关于》扉页；新增 `#btn-compass-dial` 拨盘、推门摇铃音效、檐下黑猫交互伸腰/呼噜与三句耳语、`1/2/3/4` 键盘切境；补齐门禁五指出的 `390×844` 竖屏文房全景/山河外圈构图留白（P2）并通过全量双端验图与独立审美终审（`96/100`，零 P0/P1）后推送上线 | 本地自动化 CDP 门禁套件 + 独立浏览器审美子代理（`http://127.0.0.1:8786/` 零报错通过） | `ARCH-02`, `PROC-01`, `PROC-02`, `UI-05` | **已完成并已推送（`8ec1d8a`）** |
 | **v4.1 精修**<br>七项实机视觉质感打磨 | ① 黑洞双层有限旋度去 `t=180s` 摩尔纹；② `setFocalOffset` 消除偏轴旋转并放宽阻尼视角；③ 2 遍高山平滑 + 自动水密崖壁裙边消除青藏悬空；④ 无伞盖 7 簇羽状喷泉垂柳 + 花岗岩树池；⑤ 统一深墨靛蓝星夜窗景与夜景明暗对比；⑥ 4 层 320 段锐脊分形暮色远山 | Bounded-Twist Keplerian Flow<br>`camera-controls.setFocalOffset`<br>Half-Edge Watertight Cliff Skirt | `VIS-05`, `VIS-10`, `ARCH-02` | **已完成并已推送（`282f0f3`）** |
-| **v4.2 综合精修**<br>九项瑕疵清零与 Gargantua 黑洞 | ① `sunflower-act.js` 闭合萼片去穿模；② `transition-compositor.js` Mode 3 深夜玄关过渡；③ `build_curiosity_room.py` 半圆退让铜扣根除分合闪面 + Blender 4.2.9 LTS 重烘双套 Lightmap；④ `unified.js` 墨盐去《》竖排括弧 + 房内相机防穿屋顶钳位 + 舆图 `atlasFloorClip` 水平切面出场；⑤ `arm_y=2.18` 双大外环去横梁挡视界；⑥ `room-act.js` 地井虹膜光环严格门控 + `RoomLampGlow` 奇点熄灯压暗；⑦ `blackhole-act.js` `R_WORLD=1.32 / 6×` 暖烈金橙 Gargantua 黑洞与多普勒双光子环 | Schwarzschild 96-Step Verlet Raytracer<br>Blackbody Gold-Orange Accretion + Doppler Beaming<br>Real Clipping Plane (`atlasFloorClip`)<br>Dual Color/Emissive Gallery Dimming | `ARCH-01`, `ARCH-02`, `VIS-04`, `VIS-05`, `VIS-11`, `UI-01` | **已完成并已推送（`6823448`；`v42-01..07` 与 20 帧零 GL 报错验通过）** |
+| **v4.2 综合精修**<br>九项瑕疵清零与 Gargantua 黑洞 | ① `sunflower-act.js` 闭合萼片去穿模；② `transition-compositor.js` Mode 3 深夜玄关过渡；③ `build_curiosity_room.py` 半圆退让铜扣根除分合闪面 + Blender 4.2.9 LTS 重烘双套 Lightmap；④ `unified.js` 墨盐去《》竖排括弧 + 房内相机防穿屋顶钳位 + 舆图 `atlasFloorClip` 水平切面出场；⑤ `arm_y=2.18` 双大外环去横梁挡视界；⑥ `room-act.js` 地井虹膜光环严格门控 + `RoomLampGlow` 奇点熄灯压暗；⑦ `blackhole-act.js` `R_WORLD=1.32 / 6×` 暖烈金橙 Gargantua 黑洞与多普勒双光子环 | Schwarzschild 96-Step Verlet Raytracer<br>Blackbody Gold-Orange Accretion + Doppler Beaming<br>Real Clipping Plane (`atlasFloorClip`)<br>Dual Color/Emissive Gallery Dimming | `ARCH-01`, `ARCH-02`, `VIS-04`, `VIS-05`, `VIS-11`, `UI-01` | **已完成并已推送（`6823448` / `3fb68da`）** |
+| **v4.3 深度视觉与交互升级**<br>体积重塑黑洞、液态夜河、南海鎏金附框与暗房上传 | ① 拆除浑天外双环及暴走自转（`build_curiosity_room.py`、`room-act.js`）；② 120 步体积喇叭盘极坐标拉丝火丝 + 暗尘道 + 日冕柔辉 + 视界零杂点黑洞（`blackhole-act.js`）；③ 3 尺度锐波/船吃水阴影/Kelvin 尾波与朱红暖灯夜河（`river-water.js`、`build_jiangnan_river.py`）；④ 南海诸岛鎏金附框/十段线/钓鱼岛/朱砂印与暖赭点金山脉（`build_china_atlas.py`、`atlas-fx.js`）；⑤ 暗房本地压缩上传持久保存与 3D 灯箱实时投影（`shop-data.js`、`shop-modals.js`、`unified.js`） | Volumetric Flared Polar-Sheared Plasma Slab<br>3-Scale Anisotropic Capillary & Kelvin Wake Water<br>Gilt South China Sea Inset (`Atlas_SouthSea_Inset`)<br>Canvas JPEG Compressor + `localStorage` Darkroom Projection | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`v43-01..05` 与 20 帧零 GL 报错验通过，本地预览中）** |
 
 ---
 

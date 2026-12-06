@@ -201,17 +201,30 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
         return s;
       }
 
-      // Dual-layer anisotropic domain-warped FBM with cross-canal capillary ripples
+      // 3-scale crisp anisotropic liquid waves (no frosted glass blur) + boat V-wake ripples
       float waveHeight(vec2 xz) {
-        vec2 drift1 = xz * vec2(0.85, 2.55) + vec2(0.0, -uTime * 0.24);
+        vec2 drift1 = xz * vec2(0.92, 2.85) + vec2(0.0, -uTime * 0.28);
         vec2 warp = vec2(
-          vnoise(xz * vec2(0.45, 0.72) + vec2(uTime * 0.06, -uTime * 0.14)),
-          vnoise(xz * vec2(0.38, 0.68) + vec2(-uTime * 0.05, uTime * 0.10) + vec2(4.7, 9.2))
+          vnoise(xz * vec2(0.48, 0.78) + vec2(uTime * 0.06, -uTime * 0.16)),
+          vnoise(xz * vec2(0.42, 0.72) + vec2(-uTime * 0.05, uTime * 0.12) + vec2(4.7, 9.2))
         ) - 0.5;
         float n1 = fbm4(drift1 + warp * 0.55);
-        float n2 = fbm4(xz * vec2(2.15, 5.20) + vec2(uTime * 0.08, -uTime * 0.42) - warp * 0.30);
+        float n2 = fbm4(xz * vec2(2.65, 6.80) + vec2(uTime * 0.10, -uTime * 0.48) - warp * 0.32);
+        // Fine wind-driven cross-canal capillary shimmer slicing reflections cleanly
+        float cap = vnoise(xz * vec2(5.40, 15.80) + vec2(-uTime * 0.18, -uTime * 0.76) + warp * 0.40);
         float ridge = 1.0 - abs(n1 * 2.0 - 1.0);
-        float h = (n1 - 0.5) * 0.028 + (ridge - 0.5) * 0.012 + (n2 - 0.5) * 0.014;
+        float h = (n1 - 0.5) * 0.032 + (ridge - 0.5) * 0.015 + (n2 - 0.5) * 0.018 + (cap - 0.5) * 0.0085;
+
+        // Subtle Kelvin V-wake ripples trailing behind each wupeng boat hull
+        for (int b = 0; b < 6; b++) {
+          vec3 lp = uBoatLights[b];
+          vec2 bowCenter = lp.xz - vec2(0.0, 1.35);
+          vec2 rel = xz - bowCenter;
+          float aft = clamp(-rel.y, 0.0, 4.2);
+          float sideDist = abs(abs(rel.x) - (0.38 + aft * 0.34));
+          float wakeEnv = exp(-sideDist * sideDist * 4.5) * smoothstep(0.0, 0.35, aft) * exp(-aft * 0.55);
+          h += sin(aft * 9.5 - uTime * 3.8 + sideDist * 6.0) * wakeEnv * 0.009;
+        }
 
         // Damped concentric ripples spawned when placing a floating wish lantern
         for (int i = 0; i < 4; i++) {
@@ -233,67 +246,71 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
         #include <clipping_planes_fragment>
 
         vec2 xz = vLocalPos.xz;
-        float eps = 0.085;
+        float eps = 0.036;
         float hC = waveHeight(xz);
         float hX = waveHeight(xz + vec2(eps, 0.0));
         float hZ = waveHeight(xz + vec2(0.0, eps));
-        vec3 N = normalize(vec3((hC - hX) * 3.4, 1.0, (hC - hZ) * 2.8));
+        vec3 N = normalize(vec3((hC - hX) * 7.2, 1.0, (hC - hZ) * 6.0));
 
         vec3 V = normalize(cameraPosition - vWorldPos);
         float NdotV = max(0.02, dot(N, V));
-        float F0 = 0.028;
+        float F0 = 0.020;
         float F = F0 + (1.0 - F0) * pow(clamp(1.0 - NdotV, 0.0, 1.0), 5.0);
 
-        // Shallow/shore granite AO + dark bridge arch shadow
+        // Shallow/shore granite AO + dark bridge arch shadow + boat hull waterline AO
         float edgeMask = smoothstep(7.6, 5.2, abs(xz.x));
-        float bridgeBand = 1.0 - 0.58 * exp(-pow((xz.y + 91.5) * 0.34, 2.0));
+        float bridgeBand = 1.0 - 0.62 * exp(-pow((xz.y + 91.5) * 0.34, 2.0));
         float distantMist = smoothstep(-94.0, -124.0, xz.y);
 
-        // Deep indigo-jade nocturnal river bed scatter
-        vec3 deepWater = vec3(0.008, 0.018, 0.026);
-        vec3 edgeWater = vec3(0.014, 0.034, 0.044);
-        vec3 bodyCol = mix(edgeWater, deepWater, edgeMask) * mix(0.68, 1.0, bridgeBand);
+        float boatShadowAO = 1.0;
+        for (int b = 0; b < 6; b++) {
+          vec2 hullCenter = uBoatLights[b].xz - vec2(0.0, 1.42);
+          vec2 hd = xz - hullCenter;
+          float hullMask = exp(-(hd.x * hd.x) * 2.8 - (hd.y * hd.y) * 1.15);
+          boatShadowAO *= (1.0 - hullMask * 0.68);
+        }
 
-        // Real planar reflection of bridges, Huizhou gables, weeping willows, cat & glowing lanterns
+        // Deep liquid indigo-jade canal bed scatter (absorbs flat look beneath boats)
+        vec3 deepWater = vec3(0.005, 0.013, 0.021);
+        vec3 edgeWater = vec3(0.010, 0.026, 0.034);
+        vec3 bodyCol = mix(edgeWater, deepWater, edgeMask) * mix(0.64, 1.0, bridgeBand) * boatShadowAO;
+
+        // Crisp wave-sliced planar reflection (zero frosted multi-tap blur!)
         float invW = 1.0 / max(1e-4, vReflectCoord.w);
         vec2 projUv = vReflectCoord.xy * invW;
-        // Horizontal wave normal distortion + stretched vertical streak perturbation
-        vec2 distort = vec2(N.x * 0.048, N.z * 0.135);
+        vec2 distort = vec2(N.x * 0.082, N.z * 0.215);
         vec2 refUv = clamp(projUv + distort, vec2(0.002), vec2(0.998));
         float uvValid = step(0.0, vReflectCoord.w)
           * smoothstep(0.0, 0.04, projUv.x) * (1.0 - smoothstep(0.96, 1.0, projUv.x))
           * smoothstep(0.0, 0.04, projUv.y) * (1.0 - smoothstep(0.96, 1.0, projUv.y));
-        vec3 planarRaw = texture2D(uReflectMap, refUv).rgb;
-        // Multi-tap vertical anisotropic shimmer blend for liquid silk reflections
-        vec3 planarTapA = texture2D(uReflectMap, clamp(refUv + vec2(0.0, 0.010), vec2(0.002), vec2(0.998))).rgb;
-        vec3 planarTapB = texture2D(uReflectMap, clamp(refUv - vec2(0.0, 0.010), vec2(0.002), vec2(0.998))).rgb;
-        vec3 planarCol = (planarRaw * 0.56 + planarTapA * 0.22 + planarTapB * 0.22) * uHasReflect * uvValid;
+        vec3 planarCol = texture2D(uReflectMap, refUv).rgb * uHasReflect * uvValid * mix(0.45, 1.0, boatShadowAO);
 
-        // Moonlight fallback sky glint where planar reflection nears horizon edges
+        // Moonlight fallback sky glint near far horizon
         vec3 moonDir = normalize(vec3(-0.08, 0.38, -0.92));
         vec3 R = reflect(-V, N);
         float skyGrad = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 fallbackSky = mix(vec3(0.016, 0.032, 0.048), vec3(0.048, 0.082, 0.122), skyGrad);
-        vec3 reflCol = mix(fallbackSky, planarCol * 0.94 + fallbackSky * 0.10, uHasReflect * uvValid);
+        vec3 fallbackSky = mix(vec3(0.012, 0.024, 0.038), vec3(0.040, 0.072, 0.112), skyGrad);
+        vec3 reflCol = mix(fallbackSky, planarCol * 0.96 + fallbackSky * 0.08, uHasReflect * uvValid);
 
-        float reflWeight = clamp(mix(0.24, 0.88, F), 0.0, 0.92) * mix(0.65, 1.0, bridgeBand);
+        // Strong Fresnel grazing contrast: dark deep ink underfoot, liquid mirror toward far bridge
+        float reflWeight = clamp(mix(0.14, 0.86, F), 0.0, 0.88) * mix(0.60, 1.0, bridgeBand);
         vec3 col = mix(bodyCol, reflCol, reflWeight);
 
-        // Moonlight specular glints along anisotropic capillary ridges (tight crisp highlight)
+        // Shattered crisp silver moon glints along capillary ridges
         vec3 H = normalize(V + moonDir);
-        float moonSpec = pow(max(0.0, dot(N, H)), 320.0) * 0.34 * bridgeBand;
-        col += vec3(0.52, 0.68, 0.88) * moonSpec * mix(0.55, 1.0, edgeMask);
+        float moonSpec = pow(max(0.0, dot(N, H)), 480.0) * 0.62 * bridgeBand * boatShadowAO;
+        col += vec3(0.56, 0.72, 0.94) * moonSpec * mix(0.55, 1.0, edgeMask);
 
-        // Warm silk reflection ribbons from boat lanterns & eave lantern
+        // Warm vermilion-amber dancing silk ribbons & specular water glitter from boat/eave lanterns
         for (int i = 0; i < 7; i++) {
           vec3 lp = uBoatLights[i];
           vec2 delta = xz - lp.xz;
-          float dX = delta.x - N.x * 0.42;
-          float dZ = delta.y - N.z * 0.52;
-          float streak = exp(-(dX * dX) * 2.2 - (dZ * dZ) * 0.28);
-          float specMask = 0.48 + 0.52 * smoothstep(0.02, 0.30, abs(N.x) + abs(N.z));
-          float halo = exp(-dot(delta, delta) * 0.72);
-          col += vec3(0.86, 0.42, 0.10) * (streak * specMask * 0.34 + halo * 0.18);
+          float dX = delta.x - N.x * 0.78;
+          float dZ = delta.y - N.z * 0.95;
+          float streak = exp(-(dX * dX) * 2.6 - (dZ * dZ) * 0.30);
+          float specSpark = pow(smoothstep(0.04, 0.42, abs(N.x) * 0.65 + abs(N.z)), 1.6);
+          float halo = exp(-dot(delta, delta) * 0.85);
+          col += vec3(1.08, 0.42, 0.09) * (streak * (0.28 + 0.95 * specSpark) * 0.38 + halo * 0.15) * boatShadowAO;
         }
 
         // Drifting golden wish lanterns + gentle halo on nearby canal surface

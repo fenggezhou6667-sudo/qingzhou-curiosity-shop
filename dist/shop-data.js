@@ -218,3 +218,99 @@ export function addRiverWish(text) {
   lsSet('qz-river-wishes', next);
   return next;
 }
+
+/* ---------- Persistent Darkroom Custom Photos ---------- */
+const CUSTOM_PHOTOS_KEY = 'qz_darkroom_custom_photos_v1';
+
+export const getCustomPhotos = () => {
+  const list = lsGet(CUSTOM_PHOTOS_KEY, []);
+  return Array.isArray(list) ? list : [];
+};
+
+function saveCustomPhotosList(list) {
+  const trimmed = list.slice(0, 12);
+  while (trimmed.length > 0) {
+    try {
+      localStorage.setItem(CUSTOM_PHOTOS_KEY, JSON.stringify(trimmed));
+      return { ok: true, photos: trimmed };
+    } catch {
+      trimmed.pop();
+    }
+  }
+  try {
+    localStorage.setItem(CUSTOM_PHOTOS_KEY, '[]');
+  } catch { /* ignore */ }
+  return { ok: false, photos: [] };
+}
+
+function compressImageFile(file, maxDim, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('文件读取失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片解码失败'));
+      img.onload = () => {
+        const w = img.naturalWidth || img.width || 640;
+        const h = img.naturalHeight || img.height || 480;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const cw = Math.max(1, Math.round(w * scale));
+        const ch = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('画布初始化失败'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, cw, ch);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function addCustomPhotos(fileList) {
+  const files = Array.from(fileList || []).filter((f) => f && (!f.type || f.type.startsWith('image/')));
+  if (!files.length) return { added: 0, photos: getCustomPhotos() };
+  const addedItems = [];
+  const today = new Date();
+  const dateLabel = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+  for (const file of files.slice(0, 6)) {
+    try {
+      const [mainUrl, thumbUrl] = await Promise.all([
+        compressImageFile(file, 1280, 0.82),
+        compressImageFile(file, 480, 0.78)
+      ]);
+      const baseName = String(file.name || '暗房底片').replace(/\.[^.]+$/, '').slice(0, 36) || '暗房底片';
+      addedItems.push({
+        id: `up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: baseName,
+        cap: baseName,
+        date: dateLabel,
+        mainUrl,
+        thumbUrl
+      });
+    } catch { /* skip unreadable image */ }
+  }
+  if (!addedItems.length) return { added: 0, photos: getCustomPhotos() };
+  const merged = [...addedItems, ...getCustomPhotos()];
+  const res = saveCustomPhotosList(merged);
+  return { added: addedItems.length, photos: res.photos, quotaTrimmed: !res.ok };
+}
+
+export function deleteCustomPhoto(id) {
+  const next = getCustomPhotos().filter((p) => p && p.id !== id);
+  lsSet(CUSTOM_PHOTOS_KEY, next);
+  return next;
+}
+
+export function updateCustomPhotoCaption(id, cap) {
+  const clean = String(cap || '').trim().slice(0, 80);
+  const next = getCustomPhotos().map((p) => (p.id === id ? { ...p, cap: clean || p.title } : p));
+  lsSet(CUSTOM_PHOTOS_KEY, next);
+  return next;
+}

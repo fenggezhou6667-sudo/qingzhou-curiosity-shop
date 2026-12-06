@@ -2559,6 +2559,32 @@ body[data-act] .brand-titles {
   text-overflow: ellipsis;
 }
 
+.work-card.is-custom {
+  border-color: rgba(232, 184, 109, 0.52);
+  background: rgba(232, 184, 109, 0.08);
+}
+
+.dr-upload-btn {
+  border-style: dashed !important;
+  border-color: rgba(232, 184, 109, 0.56) !important;
+  color: var(--gold-brass) !important;
+}
+
+.dr-delete-btn {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(220, 108, 92, 0.45);
+  background: rgba(168, 48, 36, 0.16);
+  color: #f6b0a2;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dr-delete-btn:hover {
+  background: rgba(188, 56, 40, 0.34);
+}
+
 .poem-select {
   width: 100%;
   padding: 7px 10px;

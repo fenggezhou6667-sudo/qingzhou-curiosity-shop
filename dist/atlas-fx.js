@@ -282,8 +282,8 @@ export function buildAtlasGoldenFilaments(cityPositions, placesMeta, timeUniform
         float p2 = exp(-pow(f2 - 0.5, 2.0) * 85.0);
         float pulse = max(p1, p2);
 
-        vec3 baseGold = vec3(0.88, 0.70, 0.38);
-        vec3 brightGold = vec3(1.00, 0.91, 0.66);
+        vec3 baseGold = vec3(0.95, 0.72, 0.36);
+        vec3 brightGold = vec3(1.00, 0.90, 0.56);
         vec3 col = mix(baseGold, brightGold, pulse * 0.85);
 
         float baseAlpha = 0.24 * emph;
