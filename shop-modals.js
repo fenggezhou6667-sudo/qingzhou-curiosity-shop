@@ -469,7 +469,7 @@ export function createShopModals(ctx) {
     const html = `
       <div class="chronicle-stats" role="list" aria-label="杂货铺历次营建总览">
         <div class="chronicle-stat" role="listitem">
-          <strong>55 次</strong>
+          <strong>56 次</strong>
           <span>累计营建与修缮</span>
         </div>
         <div class="chronicle-stat" role="listitem">
@@ -482,7 +482,7 @@ export function createShopModals(ctx) {
         </div>
       </div>
 
-      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>55 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
+      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>56 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
 
       <ul>
         <li><strong>序幕 · 暮色星野向日葵花海</strong>：无尽暮色山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
@@ -492,7 +492,7 @@ export function createShopModals(ctx) {
         <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外明月涟漪、乌篷灯舟、暖光纸窗、朱红绸灯与檐下黑猫，可写下寄语放灯入水。</li>
       </ul>
 
-      <h3 class="chronicle-heading">铺子修缮纪事（历次大改概况 · 共 55 次）</h3>
+      <h3 class="chronicle-heading">铺子修缮纪事（历次大改概况 · 共 56 次）</h3>
       <ol class="chronicle-list">
         <li class="chronicle-item">
           <div class="chronicle-item-head">
@@ -525,9 +525,9 @@ export function createShopModals(ctx) {
         <li class="chronicle-item">
           <div class="chronicle-item-head">
             <strong class="chronicle-era">第五纪 · 光影质感与细节终雕</strong>
-            <span class="chronicle-badge">8 次修缮</span>
+            <span class="chronicle-badge">9 次修缮</span>
           </div>
-          <p>多轮精修奇点光影与空间折射、液态夜河涟漪与暖灯层次、补全南海诸岛鎏金附框，并开放暗房自摄底片与本卷店志。</p>
+          <p>多轮重铸掌中黑洞与全屋光线引力弯曲、细雕液态夜河涟漪与暖灯层次、补全南海诸岛鎏金附框，并开放暗房自摄底片与本卷店志。</p>
         </li>
       </ol>
 

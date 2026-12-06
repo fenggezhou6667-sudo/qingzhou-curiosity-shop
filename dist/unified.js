@@ -201,15 +201,18 @@ composer.addPass(effectPass);
 
 const transitionCompositor = createTransitionCompositor(renderer, window.innerWidth, window.innerHeight, dpr);
 
-// Offscreen background RT for real-time gravitational lensing of room lights behind the Singularity
-const bhBgW = Math.max(256, Math.round(window.innerWidth * dpr * 0.65));
-const bhBgH = Math.max(256, Math.round(window.innerHeight * dpr * 0.65));
+// Offscreen full-resolution HDR + Depth RT for real-time gravitational lensing behind the Singularity
+const bhBgW = Math.max(256, Math.round(window.innerWidth * dpr));
+const bhBgH = Math.max(256, Math.round(window.innerHeight * dpr));
+const bhBgDepth = new THREE.DepthTexture(bhBgW, bhBgH);
+bhBgDepth.type = THREE.UnsignedIntType;
 const bhBgRT = new THREE.WebGLRenderTarget(bhBgW, bhBgH, {
   type: THREE.HalfFloatType,
   minFilter: THREE.LinearFilter,
   magFilter: THREE.LinearFilter,
   depthBuffer: true,
-  stencilBuffer: false
+  stencilBuffer: false,
+  depthTexture: bhBgDepth
 });
 
 /* =========================================================================
@@ -224,6 +227,21 @@ scene.add(roomAct.group);
 
 function syncBloomSelection() {
   selectiveBloom.selection.clear();
+  if (state.act === 'shop' && state.realm === 'singularity') {
+    selectiveBloom.inverted = true;
+    selectiveBloom.ignoreBackground = false;
+    selectiveBloom.luminanceMaterial.threshold = 0.80;
+    selectiveBloom.luminanceMaterial.smoothing = 0.25;
+    selectiveBloom.intensity = 0.72;
+    if (selectiveBloom.mipmapBlurPass) selectiveBloom.mipmapBlurPass.radius = 0.58;
+    return;
+  }
+  selectiveBloom.inverted = false;
+  selectiveBloom.ignoreBackground = true;
+  selectiveBloom.luminanceMaterial.threshold = 0.68;
+  selectiveBloom.luminanceMaterial.smoothing = 0.26;
+  selectiveBloom.intensity = state.act === 'meadow' ? 0.68 : 0.64;
+  if (selectiveBloom.mipmapBlurPass) selectiveBloom.mipmapBlurPass.radius = 0.50;
   const list = state.act === 'meadow'
     ? (sunflowerAct.getBloomTargets?.() || [])
     : (roomAct.getBloomTargets?.() || []);
@@ -836,7 +854,7 @@ function applyActAtmosphere(act, realm = state.realm) {
     scene.fog = null;
     globalAmbient.color.setHex(realm === 'singularity' ? 0x263556 : 0x485e88);
     globalAmbient.intensity = realm === 'singularity' ? 0.08 : 0.16;
-    selectiveBloom.intensity = realm === 'singularity' ? 0.96 : 0.64;
+    selectiveBloom.intensity = realm === 'singularity' ? 0.72 : 0.64;
   }
 }
 
@@ -1081,13 +1099,13 @@ function configureShopControls(realm, studyFocus, instant = false) {
     const rm = ROOM_REALMS.singularity;
     posePos = rm.pos.clone();
     poseLook = rm.target.clone();
-    focalOffsetX = mobile ? 0.0 : 0.86;
+    focalOffsetX = mobile ? 0.0 : 0.76;
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
     shopControls.minPolarAngle = 0.34;
     shopControls.maxPolarAngle = 1.62;
-    shopControls.minDistance = 2.15;
-    shopControls.maxDistance = 5.1;
+    shopControls.minDistance = 2.35;
+    shopControls.maxDistance = 5.2;
   } else if (realm === 'river') {
     const rm = ROOM_REALMS.river;
     posePos = rm.pos.clone();
@@ -1153,6 +1171,7 @@ function setRealm(realm, instant = false) {
     else playChimeSound();
   }
   applyActAtmosphere(state.act, state.realm);
+  syncBloomSelection();
   setCameraFov(getActBaseFov(state.act, state.realm, state.studyFocus));
   if (state.act === 'shop') {
     configureShopControls(state.realm, state.studyFocus, instant);
@@ -1177,6 +1196,7 @@ function focusStudyItem(itemId, instant = false) {
     setDeckCollapsed(isCompactMobile());
   }
   applyActAtmosphere('shop', 'study');
+  syncBloomSelection();
   setCameraFov(getActBaseFov('shop', 'study', state.studyFocus));
   configureShopControls('study', state.studyFocus, instant);
   syncHudUI();
@@ -1770,6 +1790,25 @@ function renderExitRoomFrame(p, startPos, startLook, elapsed, dt) {
   }
 }
 
+function captureBlackHoleBackground() {
+  if (state.act === 'shop' && state.roomLoaded && roomAct.singularityMount?.visible) {
+    const prevRt = renderer.getRenderTarget();
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    roomAct.singularityMount.visible = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(bhBgRT);
+    renderer.state.buffers.depth.setMask(true);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prevRt);
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    roomAct.singularityMount.visible = true;
+    roomAct.setBlackHoleBackground?.(bhBgRT.texture, bhBgRT.depthTexture, camera);
+  } else {
+    roomAct.setBlackHoleBackground?.(null, null, null);
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
@@ -1876,21 +1915,7 @@ function animate() {
   if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
     canalReflector.render(scene, camera, riverWaterMesh);
   }
-  if (state.act === 'shop' && state.roomLoaded && roomAct.singularityMount?.visible) {
-    const prevRt = renderer.getRenderTarget();
-    const prevShadowAuto = renderer.shadowMap.autoUpdate;
-    roomAct.singularityMount.visible = false;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(bhBgRT);
-    renderer.clear(true, true, false);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(prevRt);
-    renderer.shadowMap.autoUpdate = prevShadowAuto;
-    roomAct.singularityMount.visible = true;
-    roomAct.setBlackHoleBackground?.(bhBgRT.texture, camera);
-  } else {
-    roomAct.setBlackHoleBackground?.(null, null);
-  }
+  captureBlackHoleBackground();
   composer.render(dt);
   updateSpatialMarkers();
 }
@@ -1910,7 +1935,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   transitionCompositor.setSize(w, h, dpr);
-  bhBgRT.setSize(Math.max(256, Math.round(w * dpr * 0.65)), Math.max(256, Math.round(h * dpr * 0.65)));
+  bhBgRT.setSize(Math.max(256, Math.round(w * dpr)), Math.max(256, Math.round(h * dpr)));
 });
 
 updateSolarTermHUD();
@@ -2013,6 +2038,7 @@ window.__qzTriggerStardust = () => {
 window.__qzSetBlackHoleTime = (sec = 0) => {
   roomAct.blackHoleAct?.setTimeOffset?.(sec);
   updateActiveWorldSimulations(simElapsed, 0.016);
+  captureBlackHoleBackground();
   composer.render(0.016);
 };
 window.__qzSetSingularityMacro = async (enabled = true) => {
@@ -2021,7 +2047,7 @@ window.__qzSetSingularityMacro = async (enabled = true) => {
   setRealm('singularity', true);
   if (enabled) {
     shopControls.setFocalOffset(0, 0, 0, false);
-    shopControls.setLookAt(0.0, 2.34, 3.05, 0.0, 2.18, 0.35, false);
+    shopControls.setLookAt(0.0, 2.30, 2.95, 0.0, 2.18, 0.35, false);
     shopControls.update(0.1);
     camPos.copy(camera.position);
     shopControls.getTarget(camLook);
@@ -2030,6 +2056,7 @@ window.__qzSetSingularityMacro = async (enabled = true) => {
   if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
     canalReflector.render(scene, camera, riverWaterMesh);
   }
+  captureBlackHoleBackground();
   composer.render(0.016);
 };
 window.__qzSetAtlasMacro = async (enabled = true) => {
@@ -2107,6 +2134,7 @@ window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
   state.studyFocus = null;
   state.realm = u >= 0.5 ? toRealm : fromRealm;
   applyActAtmosphere('shop', state.realm);
+  syncBloomSelection();
   const mobile = isCompactMobile();
   const poseFor = (r) => {
     const rm = ROOM_REALMS[r] || ROOM_REALMS.study;
@@ -2116,7 +2144,7 @@ window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
       const fx = mobile ? 0.0 : 0.78;
       return { pos: p.pos.clone(), look: p.look.clone(), fx, fov: ex.fov || rm.fov };
     }
-    const fx = mobile ? 0.0 : (r === 'singularity' ? 0.62 : (r === 'river' ? 0.30 : 0.0));
+    const fx = mobile ? 0.0 : (r === 'singularity' ? 0.76 : (r === 'river' ? 0.30 : 0.0));
     return { pos: rm.pos.clone(), look: rm.target.clone(), fx, fov: rm.fov };
   };
   const pA = poseFor(fromRealm);
@@ -2132,6 +2160,7 @@ window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
   shopControls.getTarget(camLook);
   syncHudUI();
   updateActiveWorldSimulations(simElapsed, 0.016);
+  captureBlackHoleBackground();
   composer.render(0.016);
   return roomAct.getMorphState();
 };

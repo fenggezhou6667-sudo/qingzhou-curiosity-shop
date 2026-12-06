@@ -12,11 +12,11 @@
 | **本地工作区** | `C:\Users\清舟\.gemini\antigravity\brain\3fec2b2f-f47d-4320-8899-82f0ea56924d\scratch\astra-review` |
 | **Git 分支与远端** | 本地分支 `feature/galaxy-sunflower-room`（上次推送至 `origin/main` 为 `3fb68da`） |
 | **最近线上提交** | `3fb68da`（`v4.2` + GitHub Pages 双任务部署修复） |
-| **当前本地基线** | **v4.5 显眼店志纪事（55 次修缮脱敏总览）+ v4.4 终版精雕本地验收通过**（顶栏显眼「店志 · 55次修缮」入口与原《店志》弹出层，分五纪概况呈现全站 55 次营建历程并完整隐藏底层技术实现；`v45-01..02` 双端零报错通过，本地预览 `http://127.0.0.1:8788/` 运行中，待确认推送） |
+| **当前本地基线** | **v4.6 全视口 RK4 卡冈图雅黑洞重写（56 次修缮）本地验收通过**（彻底摒弃旧版有限球壳，移植 `player4086/gargantua` 精确 RK4 零测地线核为全视口 HDR 引力透镜通道，近平视约 5.5° 炽金薄盘、循环开普勒无摩尔纹湍流与全房间无缝光线弯曲，无玻璃球边/紫泡/白圈/散粒，并更新「店志 · 56次修缮」；`v46-01..06` 双模多视角与 20 帧扫描零报错通过，本地预览 `http://127.0.0.1:8788/` 运行中，待确认推送） |
 | **线上预览地址** | https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/ |
 | **3D 建模环境** | Blender 4.2.9 LTS（`D:\Blender\blender-4.2.9-windows-x64\blender.exe`），Python 构建脚本位于 `authoring/` |
 | **不可突破约束** | 1. 严禁修改 `netlify.toml`（`git diff -- netlify.toml` 必须始终为空）<br>2. 根目录（`*.html`/`*.js`/`*.css`/`assets/*`）与 `dist/` 必须保持 100% SHA256 一致<br>3. `archive.html` 原版归档与静态数据源保持完好无损 |
-| **下阶段定位** | **v4.5 本地预览待确认推送**：已刷新 `http://127.0.0.1:8788/` 本地预览，等待用户查看「店志 · 55次修缮」及全貌后确认 `git push` 更新线上 |
+| **下阶段定位** | **v4.6 本地预览待确认推送**：已刷新 `http://127.0.0.1:8788/` 本地预览，等待用户查看全新全视口卡冈图雅黑洞与全貌后确认 `git push` 更新线上 |
 
 ---
 
@@ -87,7 +87,8 @@
 | **v4.2 综合精修**<br>九项瑕疵清零与 Gargantua 黑洞 | ① `sunflower-act.js` 闭合萼片去穿模；② `transition-compositor.js` Mode 3 深夜玄关过渡；③ `build_curiosity_room.py` 半圆退让铜扣根除分合闪面 + Blender 4.2.9 LTS 重烘双套 Lightmap；④ `unified.js` 墨盐去《》竖排括弧 + 房内相机防穿屋顶钳位 + 舆图 `atlasFloorClip` 水平切面出场；⑤ `arm_y=2.18` 双大外环去横梁挡视界；⑥ `room-act.js` 地井虹膜光环严格门控 + `RoomLampGlow` 奇点熄灯压暗；⑦ `blackhole-act.js` `R_WORLD=1.32 / 6×` 暖烈金橙 Gargantua 黑洞与多普勒双光子环 | Schwarzschild 96-Step Verlet Raytracer<br>Blackbody Gold-Orange Accretion + Doppler Beaming<br>Real Clipping Plane (`atlasFloorClip`)<br>Dual Color/Emissive Gallery Dimming | `ARCH-01`, `ARCH-02`, `VIS-04`, `VIS-05`, `VIS-11`, `UI-01` | **已完成并已推送（`6823448` / `3fb68da`）** |
 | **v4.3 深度视觉与交互升级**<br>体积重塑黑洞、液态夜河、南海鎏金附框与暗房上传 | ① 拆除浑天外双环及暴走自转（`build_curiosity_room.py`、`room-act.js`）；② 120 步体积喇叭盘极坐标拉丝火丝 + 暗尘道 + 日冕柔辉 + 视界零杂点黑洞（`blackhole-act.js`）；③ 3 尺度锐波/船吃水阴影/Kelvin 尾波与朱红暖灯夜河（`river-water.js`、`build_jiangnan_river.py`）；④ 南海诸岛鎏金附框/十段线/钓鱼岛/朱砂印与暖赭点金山脉（`build_china_atlas.py`、`atlas-fx.js`）；⑤ 暗房本地压缩上传持久保存与 3D 灯箱实时投影（`shop-data.js`、`shop-modals.js`、`unified.js`） | Volumetric Flared Polar-Sheared Plasma Slab<br>3-Scale Anisotropic Capillary & Kelvin Wake Water<br>Gilt South China Sea Inset (`Atlas_SouthSea_Inset`)<br>Canvas JPEG Compressor + `localStorage` Darkroom Projection | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`3d7843b`）** |
 | **v4.4 终版精雕**<br>实时房间引力折射、无红钮帖面舆图与层次暖灯 | ① `unified.js` 增设 `bhBgRT` 半浮背景实时渲染通道，`blackhole-act.js` 放大至 `R_WORLD=1.72` 并基于 `uViewProj`/`uCamWorldPos` 实时弯曲折射房间壁灯、花窗与书架背景（无缝消融球壳外沿）；② `build_china_atlas.py` 彻底移除红钮方印，将南海鎏金附框改做贴面极细雕框与低矮扁平岛礁；③ `build_jiangnan_river.py` 与 `room-act.js` 压低饱和防泛白并加入蜜amber/朱砂茶楼/熄灯三阶窗格与多形制宫灯/挂灯串 | Offscreen HalfFloat Scene Lensing (`bhBgRT` + Spectral Dispersion)<br>Museum Hairline Gilt Inset<br>ACES-Safe Multi-Mood Lantern & Window Lighting | `ARCH-01`, `VIS-05`, `VIS-06` | **已完成并本地提交（`0001cbe`）** |
-| **v4.5 店志纪事**<br>顶栏显眼入口与五纪 55 次修缮脱敏编年志 | 在 `index.html` 顶栏新增「店志 · 55次修缮」高可见入口，并重构 `shop-modals.js` `openAboutDossier()`：展示 `55 次 / 5 纪 / 一海四境` 总览卡片与五纪演进时间轴，全文脱敏剥离所有渲染管线与开源栈字样（桌面与 `390×844` 竖屏 `v45-01..02` 零溢出通过） | Store Chronicle Banner & Era Timeline | `ARCH-02`, `UI-03` | **已完成并本地提交（`v45-01..02` 验通过，本地预览中）** |
+| **v4.5 店志纪事**<br>顶栏显眼入口与五纪 55 次修缮脱敏编年志 | 在 `index.html` 顶栏新增「店志 · 55次修缮」高可见入口，并重构 `shop-modals.js` `openAboutDossier()`：展示 `55 次 / 5 纪 / 一海四境` 总览卡片与五纪演进时间轴，全文脱敏剥离所有渲染管线与开源栈字样（桌面与 `390×844` 竖屏 `v45-01..02` 零溢出通过） | Store Chronicle Banner & Era Timeline | `ARCH-02`, `UI-03` | **已完成并本地提交（`6279647`）** |
+| **v4.6 黑洞重构（方案一）**<br>全视口 RK4 卡冈图雅与无接缝全房间引力透镜 | ① 彻底取消有限 3D 球壳、`corona` 广告牌、萤火虫点粒、人造白圈与紫蓝星云，重写 `blackhole-act.js` 为全视口精确 RK4 零测地线光追四元面（`transparent: true, blending: THREE.NoBlending, renderOrder: 999` 确保叠在 `winSky` 与透明粒子之后）；② 压低 `ROOM_REALMS.singularity` 至约 5.5° 电影平视角，呈现横贯全屏的炽金三维 FBM/Ridged-FBM 湍流吸积光刃、Shakura-Sunyaev 黑体谱与两相循环无 `t=180s` 摩尔纹流动；③ `unified.js` 升级全分辨率 `bhBgRT` + `DepthTexture` 与奇点全帧 HDR `SelectiveBloomEffect`（`threshold: 0.80, intensity: 0.72`），实现整屋窗棂/书架/壁灯平滑 $1/r$ 引力弯折与前景桌面 3D 遮挡（`v46-01..06`、`glErrors: 0`、0 UI 重叠、文房 `bloomSelectionCount: 99` 无回归）；④ 同步更新「店志 · 56次修缮」 | `player4086/gargantua` (RK4 Geodesic, Kim Planckian Blackbody, 3D FBM + Ridged-FBM, Shakura-Sunyaev)<br>Dual-Phase Cyclic Keplerian Flowmap<br>Full-Viewport HDR Room Lensing + Depth Occlusion | `ARCH-01`, `ARCH-03`, `VIS-04` | **已完成待本地提交（`v46-01..06` 验通过，`http://127.0.0.1:8788/` 预览中）** |
 
 ---
 

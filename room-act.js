@@ -43,10 +43,10 @@ export const ROOM_REALMS = {
     cueText: '仰望奇点 · 拨动罗盘临「夜河」 →',
     eyebrow: 'REALM III · SINGULARITY',
     title: '掌中黑洞 · 浑天奇点',
-    pos: new THREE.Vector3(0.0, 2.50, 4.65),
+    pos: new THREE.Vector3(0.0, 2.35, 4.25),
     target: new THREE.Vector3(0.0, 2.18, COMPASS_Z),
-    desktopOffset: new THREE.Vector3(0.84, 0.0, 0.0),
-    fov: 45
+    desktopOffset: new THREE.Vector3(0.76, 0.0, 0.0),
+    fov: 44
   },
   river: {
     id: 'river',
@@ -322,9 +322,9 @@ export function buildRoomAct(dpr = 1) {
         return fract(p.x * p.y);
       }
       void main() {
-        vec3 col = mix(vec3(0.015, 0.020, 0.058), vec3(0.042, 0.056, 0.135), 1.0 - length(vUv - 0.5));
+        vec3 col = mix(vec3(0.004, 0.006, 0.016), vec3(0.012, 0.018, 0.042), 1.0 - length(vUv - 0.5));
         float band = exp(-pow((vUv.y - 0.5 + (vUv.x - 0.5) * 0.35) * 3.8, 2.0));
-        col += vec3(0.08, 0.11, 0.24) * band;
+        col += vec3(0.022, 0.030, 0.064) * band;
         vec2 cell = vUv * 48.0;
         vec2 g = floor(cell);
         vec2 f = fract(cell) - 0.5;
@@ -854,8 +854,8 @@ export function buildRoomAct(dpr = 1) {
       }
       prevSingDeploy = morph.singularityDeploy;
       singularityMount.position.y = armDeployY;
-      singularityMount.visible = morph.singularityDeploy > 0.08;
-      singularityMount.scale.setScalar(Math.max(0.01, smoothstep(0.08, 0.85, morph.singularityDeploy)));
+      singularityMount.visible = morph.singularityDeploy > 0.04;
+      singularityMount.scale.setScalar(Math.max(0.001, smoothstep(0.04, 0.90, morph.singularityDeploy)));
 
       const winL = namedObjects.get('Window_Left_Casement');
       const winR = namedObjects.get('Window_Right_Casement');
@@ -1028,7 +1028,7 @@ export function buildRoomAct(dpr = 1) {
     triggerSealStamp,
     triggerSingularityPulse,
     setSingularityDoppler,
-    setBlackHoleBackground: (tex, cam) => blackHoleAct.setSceneBackground(tex, cam),
+    setBlackHoleBackground: (tex, depthTex, cam) => blackHoleAct.setSceneBackground(tex, depthTex, cam),
     blackHoleAct,
     registerBloomTarget,
     getBloomTargets,
