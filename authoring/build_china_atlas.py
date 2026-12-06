@@ -36,6 +36,20 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 DEM_GRID = fetch_or_load_china_dem()
 
 
+def smooth_dem_for_mesh(grid, passes=2):
+    """2-pass separable [1, 4, 6, 4, 1]/16 binomial filter to remove Zoom-5 single-pixel spikes on 3D relief vertices."""
+    g = np.array(grid, dtype=np.float32, copy=True)
+    for _ in range(passes):
+        p = np.pad(g, ((0, 0), (2, 2)), mode="edge")
+        h = (p[:, :-4] + 4.0 * p[:, 1:-3] + 6.0 * p[:, 2:-2] + 4.0 * p[:, 3:-1] + p[:, 4:]) / 16.0
+        p2 = np.pad(h, ((2, 2), (0, 0)), mode="edge")
+        g = (p2[:-4, :] + 4.0 * p2[1:-3, :] + 6.0 * p2[2:-2, :] + 4.0 * p2[3:-1, :] + p2[4:, :]) / 16.0
+    return g
+
+
+DEM_MESH_GRID = smooth_dem_for_mesh(DEM_GRID, passes=2)
+
+
 def linear(hexcolor, shade=1.0):
     def ch(i):
         s = int(hexcolor[i:i + 2], 16) / 255.0
@@ -258,22 +272,22 @@ def dist_to_border(x, z, poly):
 
 def dem_elevation_meters(tx, tz):
     lon, lat = xz_to_lonlat(tx, tz)
-    return float(sample_dem_lonlat(DEM_GRID, lon, lat))
+    return float(sample_dem_lonlat(DEM_MESH_GRID, lon, lat))
 
 
-def relief_height_from_elev(elev_m, is_island=False):
+def relief_height_from_elev(elev_m, is_island=False, scale=2.38):
     e = np.maximum(0.0, elev_m)
     if is_island:
         return 0.10 + 0.42 * np.power(np.minimum(1.0, e / 2600.0), 0.78)
     # Three-tier China relief staircase curve: emphasizes eastern foothills + Tibetan ridges cleanly
-    base = 0.08 + 2.38 * np.power(np.minimum(1.25, e / 5800.0), 0.86)
+    base = 0.08 + scale * np.power(np.minimum(1.25, e / 5800.0), 0.86)
     return base
 
 
 def terrain_height(tx, tz, is_island=False):
-    """Real AWS Terrarium DEM terrain height above ATLAS_CY."""
+    """Smoothed real AWS Terrarium DEM terrain height above ATLAS_CY."""
     elev_m = dem_elevation_meters(tx, tz)
-    h = float(relief_height_from_elev(elev_m, is_island))
+    h = float(relief_height_from_elev(elev_m, is_island, scale=1.85))
     if not is_island:
         for _, is_main, rpoly in RIVERS_XZ:
             if not is_main:
@@ -544,8 +558,9 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
             x = xmin + ix * dx
             if point_in_poly(x, z, poly_xz):
                 db = dist_to_border(x, z, poly_xz)
-                edge_taper = min(1.0, db / (0.45 if not is_island else 0.16))
-                h = terrain_height(x, z, is_island) * (0.28 + 0.72 * edge_taper)
+                edge_taper = min(1.0, db / (0.42 if not is_island else 0.15))
+                edge_s = edge_taper * edge_taper * (3.0 - 2.0 * edge_taper)
+                h = 0.06 + (terrain_height(x, z, is_island) - 0.06) * (0.04 + 0.96 * edge_s)
                 grid_idx[(ix, iz)] = len(pts)
                 pts.append(w(x, ATLAS_CY + h, z))
                 pt_uvs.append(xz_to_uv(x, z))
@@ -575,6 +590,34 @@ def build_landmass(name, rim_name, poly_xz, grid_nx, grid_nz, is_island=False):
                 cols.append("ffffff")
 
     relief.mesh(pts, faces, cols, face_uvs=fuvs, smooth=True)
+
+    # Watertight vertical mineral cliff walls sealing every open boundary edge down into the base plinth!
+    half_edges = set()
+    for f in faces:
+        nf = len(f)
+        for k in range(nf):
+            half_edges.add((f[k], f[(k + 1) % nf]))
+    cliff_pts = []
+    cliff_faces = []
+    cliff_fuvs = []
+    cliff_cols = []
+    cliff_bot_z = ATLAS_CY + 0.01
+    for a, b in half_edges:
+        if (b, a) not in half_edges:
+            pa, pb = pts[a], pts[b]
+            ua, ub = pt_uvs[a], pt_uvs[b]
+            idx0 = len(cliff_pts)
+            cliff_pts.extend([
+                Vector((pa.x, pa.y, pa.z)),
+                Vector((pb.x, pb.y, pb.z)),
+                Vector((pb.x, pb.y, cliff_bot_z)),
+                Vector((pa.x, pa.y, cliff_bot_z)),
+            ])
+            cliff_faces.append((idx0, idx0 + 1, idx0 + 2, idx0 + 3))
+            cliff_fuvs.append([ua, ub, ub, ua])
+            cliff_cols.append("ffffff")
+    if cliff_faces:
+        relief.mesh(cliff_pts, cliff_faces, cliff_cols, face_uvs=cliff_fuvs, smooth=False)
 
     # Solid 2-tier sculpted jade cliff skirt + flat solid base cap with shared coastal UVs
     n = len(poly_xz)

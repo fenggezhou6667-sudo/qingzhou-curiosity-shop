@@ -326,33 +326,44 @@ def build_huizhou_house(plaster, tile, wood, stone, glow, lantern, side, zc, dep
         wood.lathe_t((lx, ly - 0.18, lz), [(0, 0.015), (0.18, 0.04)], 6, "a62b22")  # crimson tassel
 
 
-def build_willow(wood, foliage, tx, ty, tz, lean_x):
-    """Graceful riverside weeping willow with arched tiered limbs & slender cascading sprays."""
-    base = (tx, ty, tz)
-    mid = (tx + lean_x * 0.58, ty + 1.88, tz + rng.uniform(-0.24, 0.24))
-    top = (tx + lean_x * 1.36, ty + 3.28, tz + rng.uniform(-0.30, 0.30))
-    wood.rod_t(base, mid, 0.20, 0.125, "34231a", 8)
-    wood.rod_t(mid, top, 0.125, 0.062, "3d2a1f", 8)
+def build_willow(wood, foliage, stone, tx, ty, tz, lean_x):
+    """Graceful riverside weeping willow with stone planter collar, upward-arching boughs, leafy crown billows & organic weeping cascades."""
+    # Dressed granite tree-pit collar framing the trunk base on the quay
+    stone.lathe_t((tx, ty - 0.06, tz), [(0, 0.44), (0.12, 0.46), (0.16, 0.34)], 10, "46525b", smooth=False)
 
-    def add_willow_frond(ox, oy, oz, length, width, yaw_a, sway_x, col):
-        """Slender 8-segment arched weeping willow spray tapering cleanly to a soft tip."""
+    # 4-segment S-curved gnarled trunk curving organically toward the canal
+    trunk_pts = [
+        (tx, ty - 0.04, tz),
+        (tx + lean_x * 0.18, ty + 0.85, tz + rng.uniform(-0.14, 0.14)),
+        (tx + lean_x * 0.56, ty + 1.78, tz + rng.uniform(-0.20, 0.20)),
+        (tx + lean_x * 0.96, ty + 2.58, tz + rng.uniform(-0.18, 0.18)),
+        (tx + lean_x * 1.18, ty + 3.08, tz + rng.uniform(-0.16, 0.16)),
+    ]
+    trunk_rad = (0.21, 0.155, 0.115, 0.072, 0.038)
+    for k in range(len(trunk_pts) - 1):
+        wood.rod_t(trunk_pts[k], trunk_pts[k + 1], trunk_rad[k], trunk_rad[k + 1], "34231a", 8)
+
+    fork = trunk_pts[2]
+    crown_c = trunk_pts[4]
+
+    def add_fountain_frond(ox, oy, oz, rise, drop, out_dist, width, yaw_a, col):
+        """Arch-up-then-drape feathery willow fountain strand (no flat cap shells, no hard curtains)."""
         ca, sa = cos(yaw_a), sin(yaw_a)
-        segs = 8
+        segs = 9
         pts = []
         for s in range(segs + 1):
             t = s / segs
-            # Graceful catenary arch: gentle outward bow near the twig, then vertical drape
-            py = oy - length * (0.28 * t + 0.72 * (t ** 1.32))
-            px = ox + sway_x * (t ** 1.45) * 0.42 + sin(t * pi * 1.15) * 0.09 * ca
-            pz = oz + sin(t * pi * 1.25) * 0.09 * sa
-            hw = width * (0.28 + 0.72 * sin(t * pi)) * (1.0 - 0.72 * t)
-            pts.append(w(px - ca * hw, py, pz - sa * hw))
-            pts.append(w(px + ca * hw, py, pz + sa * hw))
-        # Subtle back-shell offset guarantees zero shared-vertex double-sided index bugs
-        pts_back = [
-            (p[0] + sa * 0.009, p[1] - ca * 0.009, p[2])
-            for p in pts
-        ]
+            # Graceful parabolic fountain trajectory: lifts +rise near branch node, then arches outward & down
+            py = oy + rise * sin(t * pi * 0.72) - drop * (t ** 1.48)
+            r_out = out_dist * (0.68 * t + 0.32 * sin(t * pi * 0.5))
+            px = ox + ca * r_out + lean_x * 0.14 * (t * t)
+            pz = oz + sa * r_out
+            hw = width * (0.28 + 0.72 * sin(t * pi)) * (1.0 - 0.74 * t)
+            # Orient ribbon face slightly twisted along yaw for volumetric shading from every angle
+            nx, nz = -sa * hw, ca * hw
+            pts.append(w(px - nx, py, pz - nz))
+            pts.append(w(px + nx, py, pz + nz))
+        pts_back = [(p[0] - sa * 0.007, p[1] + ca * 0.007, p[2] + 0.003) for p in pts]
         n = len(pts)
         all_pts = pts + pts_back
         clean_faces = []
@@ -362,38 +373,69 @@ def build_willow(wood, foliage, tx, ty, tz, lean_x):
             clean_faces.append((n + i0 + 2, n + i0 + 3, n + i0 + 1, n + i0))
         foliage.mesh(all_pts, clean_faces, col, 0.04, smooth=True)
 
-    inner_cols = ("122e28", "16352e", "1a3c34")
-    outer_cols = ("214a3f", "285749", "326655")
-    for i in range(12):
-        a = TAU * i / 12 + rng.uniform(-0.14, 0.14)
-        tier_up = (i % 3) * 0.24
-        b_start = mid if i % 3 == 0 else top
-        reach = 1.05 + (i % 2) * 0.34
-        b_end = (
-            top[0] + cos(a) * reach + lean_x * 0.44,
-            top[1] + tier_up + rng.uniform(-0.12, 0.58),
-            top[2] + sin(a) * (reach + 0.12),
-        )
-        wood.rod_t(b_start, b_end, 0.044, 0.011, "3a281e", 6)
-        # Fine sub-twig extending the weep outward
-        b_tip = (
-            b_end[0] + cos(a) * 0.42 + lean_x * 0.16,
-            b_end[1] - 0.32,
-            b_end[2] + sin(a) * 0.42,
-        )
-        wood.rod_t(b_end, b_tip, 0.014, 0.006, "422e22", 5)
+    inner_cols = ("0e2620", "133128", "183b30")
+    mid_cols = ("1d4539", "245243", "2a5c4b")
+    tip_cols = ("316653", "3a735e", "2c5f4d")
 
-        for k in range(7):
-            u = 0.24 + 0.76 * (k / 6.0)
-            fx = b_start[0] + (b_end[0] - b_start[0]) * u + rng.uniform(-0.18, 0.18)
-            fy = b_start[1] + (b_end[1] - b_start[1]) * u + rng.uniform(0.02, 0.26)
-            fz = b_start[2] + (b_end[2] - b_start[2]) * u + rng.uniform(-0.18, 0.18)
-            flen = rng.uniform(1.35, 2.65)
-            fw = rng.uniform(0.045, 0.078)
-            fyaw = a + k * 0.72 + rng.uniform(-0.28, 0.28)
-            col = rng.choice(outer_cols if u > 0.65 else inner_cols)
-            add_willow_frond(fx, fy, fz, flen, fw, fyaw, lean_x * 0.48, col)
-            add_willow_frond(fx + rng.uniform(-0.04, 0.04), fy + 0.05, fz, flen * 0.88, fw * 0.92, fyaw + pi * 0.48, lean_x * 0.42, col)
+    # 7 upward-arching primary & secondary crown limbs fanning organically around trunk apex
+    for b_idx in range(7):
+        a = TAU * b_idx / 7.0 + rng.uniform(-0.20, 0.20)
+        b_start = fork if b_idx % 2 == 0 else crown_c
+        p1 = (
+            b_start[0] + cos(a) * 0.34 + lean_x * 0.10,
+            b_start[1] + 0.62 + rng.uniform(0.05, 0.24),
+            b_start[2] + sin(a) * 0.36,
+        )
+        p2 = (
+            p1[0] + cos(a) * 0.48 + lean_x * 0.16,
+            p1[1] + 0.36 + rng.uniform(-0.04, 0.22),
+            p1[2] + sin(a) * 0.50,
+        )
+        p3 = (
+            p2[0] + cos(a) * 0.38 + lean_x * 0.14,
+            p2[1] - 0.14 + rng.uniform(-0.10, 0.12),
+            p2[2] + sin(a) * 0.40,
+        )
+        wood.rod_t(b_start, p1, 0.048, 0.032, "38261d", 6)
+        wood.rod_t(p1, p2, 0.032, 0.018, "3e2a20", 6)
+        wood.rod_t(p2, p3, 0.018, 0.008, "442f24", 5)
+
+        # Dense upper fountain plumage + staggered cascading lower trails masking branches organically
+        for u_idx in range(7):
+            u = u_idx / 6.0
+            ax = p1[0] * (1 - u) ** 2 + 2 * (1 - u) * u * p2[0] + u ** 2 * p3[0]
+            ay = p1[1] * (1 - u) ** 2 + 2 * (1 - u) * u * p2[1] + u ** 2 * p3[1]
+            az = p1[2] * (1 - u) ** 2 + 2 * (1 - u) * u * p2[2] + u ** 2 * p3[2]
+
+            # Upper crown short fountain arcs (conceal limb forks into fluffy natural dome without hard caps)
+            for c_idx in range(3):
+                fyaw = a + (c_idx - 1) * 0.92 + rng.uniform(-0.32, 0.32)
+                rise_h = rng.uniform(0.28, 0.54)
+                drop_h = rng.uniform(0.75, 1.35) + 0.45 * u
+                out_d = rng.uniform(0.32, 0.62)
+                fw = rng.uniform(0.042, 0.068)
+                col = rng.choice(inner_cols if u < 0.35 else mid_cols)
+                add_fountain_frond(ax + rng.uniform(-0.08, 0.08), ay + rng.uniform(-0.04, 0.10), az + rng.uniform(-0.08, 0.08), rise_h, drop_h, out_d, fw, fyaw, col)
+
+            # Long feathery weeping cascades around mid & outer limb sections (staggered hem lengths)
+            if u > 0.25:
+                for w_idx in range(2):
+                    fyaw = a + (w_idx - 0.5) * 0.78 + rng.uniform(-0.28, 0.28)
+                    drop_h = rng.uniform(1.35, 2.35) * (0.78 + 0.32 * u)
+                    add_fountain_frond(
+                        ax + rng.uniform(-0.12, 0.12), ay + rng.uniform(-0.06, 0.08), az + rng.uniform(-0.12, 0.12),
+                        rng.uniform(0.14, 0.30), drop_h, rng.uniform(0.26, 0.52),
+                        rng.uniform(0.030, 0.052), fyaw, rng.choice(tip_cols)
+                    )
+
+    # Top crown apex tuft uniting all 7 fountain plumes seamlessly
+    for top_i in range(14):
+        fyaw = TAU * top_i / 14.0 + rng.uniform(-0.15, 0.15)
+        add_fountain_frond(
+            crown_c[0] + rng.uniform(-0.12, 0.12), crown_c[1] + 0.85, crown_c[2] + rng.uniform(-0.12, 0.12),
+            rng.uniform(0.35, 0.58), rng.uniform(0.85, 1.35), rng.uniform(0.42, 0.72),
+            rng.uniform(0.045, 0.072), fyaw, rng.choice(mid_cols)
+        )
 
 
 def build_banks():
@@ -437,10 +479,10 @@ def build_banks():
             z_cursor -= depth
 
         # Riverside weeping willows framing the canal
-        build_willow(wood, willow, side * 7.8, -4.80, -76.5, -side * 1.15)
-        build_willow(wood, willow, side * 7.9, -4.80, -96.5, -side * 1.05)
+        build_willow(wood, willow, stone, side * 7.8, -4.80, -76.5, -side * 1.15)
+        build_willow(wood, willow, stone, side * 7.9, -4.80, -96.5, -side * 1.05)
         if side == 1:
-            build_willow(wood, willow, side * 7.7, -4.80, -68.2, -side * 1.0)
+            build_willow(wood, willow, stone, side * 7.7, -4.80, -68.2, -side * 1.0)
 
 
 # =============================================================================

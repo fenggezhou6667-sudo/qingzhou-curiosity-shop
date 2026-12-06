@@ -163,11 +163,12 @@ const camLook = new THREE.Vector3();
 // Open-Source yomotsu/camera-controls for silky damped Shop navigation & mobile pinch-zoom
 const shopControls = new CameraControls(camera, canvas);
 shopControls.enabled = false;
-shopControls.smoothTime = 0.36;
-shopControls.draggingSmoothTime = 0.14;
-shopControls.dollySpeed = 0.75;
-shopControls.azimuthRotateSpeed = 0.72;
-shopControls.polarRotateSpeed = 0.56;
+shopControls.smoothTime = 0.34;
+shopControls.draggingSmoothTime = 0.12;
+shopControls.dollySpeed = 0.90;
+shopControls.azimuthRotateSpeed = 0.85;
+shopControls.polarRotateSpeed = 0.72;
+shopControls.truckSpeed = 0;
 
 // Procedural neutral-warm IBL for realistic brass, glass & carved walnut highlights
 buildProceduralEnvMap(renderer, scene);
@@ -797,10 +798,10 @@ function applyActAtmosphere(act, realm = state.realm) {
     globalAmbient.intensity = 0.24;
     selectiveBloom.intensity = 0.68;
   } else {
-    scene.background.setHex(realm === 'singularity' ? 0x03040a : 0x09070b);
+    scene.background.setHex(realm === 'singularity' ? 0x020308 : 0x04060d);
     scene.fog = null;
-    globalAmbient.color.setHex(realm === 'singularity' ? 0x5c688a : 0xdec6ae);
-    globalAmbient.intensity = realm === 'singularity' ? 0.16 : 0.44;
+    globalAmbient.color.setHex(realm === 'singularity' ? 0x263556 : 0x485e88);
+    globalAmbient.intensity = realm === 'singularity' ? 0.08 : 0.16;
     selectiveBloom.intensity = realm === 'singularity' ? 0.96 : 0.64;
   }
 }
@@ -1015,14 +1016,15 @@ function configureShopControls(realm, studyFocus, instant = false) {
 
   let posePos;
   let poseLook;
+  let focalOffsetX = 0.0;
   const mobile = isCompactMobile();
   if (realm === 'study') {
     if (studyFocus) {
       const ex = getExhibitById(studyFocus);
       const p = getInspectPoseFromExhibit(ex);
-      const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
-      posePos = p.pos.clone().add(off);
-      poseLook = p.look.clone().add(off);
+      posePos = p.pos.clone();
+      poseLook = p.look.clone();
+      focalOffsetX = mobile ? 0.0 : 0.38;
       shopControls.minAzimuthAngle = ex.minYaw;
       shopControls.maxAzimuthAngle = ex.maxYaw;
       shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
@@ -1033,52 +1035,53 @@ function configureShopControls(realm, studyFocus, instant = false) {
       const rm = ROOM_REALMS.study;
       posePos = mobile ? new THREE.Vector3(-0.32, 4.18, 9.75) : rm.pos;
       poseLook = mobile ? new THREE.Vector3(-0.32, 1.24, 0.05) : rm.target;
-      shopControls.minAzimuthAngle = mobile ? -0.58 : -0.34;
-      shopControls.maxAzimuthAngle = mobile ? 0.58 : 0.34;
-      shopControls.minPolarAngle = 0.88;
-      shopControls.maxPolarAngle = 1.46;
-      shopControls.minDistance = 5.4;
-      shopControls.maxDistance = mobile ? 12.2 : 9.8;
+      focalOffsetX = 0.0;
+      shopControls.minAzimuthAngle = -0.62;
+      shopControls.maxAzimuthAngle = 0.62;
+      shopControls.minPolarAngle = 0.68;
+      shopControls.maxPolarAngle = 1.48;
+      shopControls.minDistance = 3.8;
+      shopControls.maxDistance = mobile ? 12.2 : 10.8;
     }
   } else if (realm === 'singularity') {
     const rm = ROOM_REALMS.singularity;
-    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
-    posePos = rm.pos.clone().add(off);
-    poseLook = rm.target.clone().add(off);
+    posePos = rm.pos.clone();
+    poseLook = rm.target.clone();
+    focalOffsetX = mobile ? 0.0 : 0.62;
     shopControls.minAzimuthAngle = -Infinity;
     shopControls.maxAzimuthAngle = Infinity;
-    shopControls.minPolarAngle = 0.25;
-    shopControls.maxPolarAngle = 1.48;
-    shopControls.minDistance = 1.85;
-    shopControls.maxDistance = 4.6;
+    shopControls.minPolarAngle = 0.15;
+    shopControls.maxPolarAngle = 1.65;
+    shopControls.minDistance = 1.45;
+    shopControls.maxDistance = 5.2;
   } else if (realm === 'river') {
     const rm = ROOM_REALMS.river;
-    const ex = getExhibitById('river');
-    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
-    posePos = rm.pos.clone().add(off);
-    poseLook = rm.target.clone().add(off);
-    shopControls.minAzimuthAngle = ex.minYaw;
-    shopControls.maxAzimuthAngle = ex.maxYaw;
-    shopControls.minPolarAngle = 1.04;
-    shopControls.maxPolarAngle = 1.46;
-    shopControls.minDistance = ex.minDist;
-    shopControls.maxDistance = ex.maxDist;
+    posePos = rm.pos.clone();
+    poseLook = rm.target.clone();
+    focalOffsetX = mobile ? 0.0 : 0.30;
+    shopControls.minAzimuthAngle = -0.42;
+    shopControls.maxAzimuthAngle = 0.42;
+    shopControls.minPolarAngle = 0.82;
+    shopControls.maxPolarAngle = 1.48;
+    shopControls.minDistance = 3.6;
+    shopControls.maxDistance = 7.6;
   } else {
     const ex = getExhibitById(realm);
     const p = getInspectPoseFromExhibit(ex);
-    const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
-    poseLook = p.look.clone().add(off);
+    poseLook = p.look.clone();
     posePos = (mobile && realm === 'atlas')
       ? poseLook.clone().add(p.pos.clone().sub(p.look).multiplyScalar(1.28))
-      : p.pos.clone().add(off);
-    shopControls.minAzimuthAngle = ex.minYaw;
-    shopControls.maxAzimuthAngle = ex.maxYaw;
-    shopControls.minPolarAngle = Math.max(0.20, Math.PI * 0.5 - ex.maxPitch);
-    shopControls.maxPolarAngle = Math.min(Math.PI * 0.49, Math.PI * 0.5 - ex.minPitch);
-    shopControls.minDistance = ex.minDist;
-    shopControls.maxDistance = (mobile && realm === 'atlas') ? ex.maxDist * 1.35 : ex.maxDist;
+      : p.pos.clone();
+    focalOffsetX = mobile ? 0.0 : 0.78;
+    shopControls.minAzimuthAngle = -Infinity;
+    shopControls.maxAzimuthAngle = Infinity;
+    shopControls.minPolarAngle = 0.18;
+    shopControls.maxPolarAngle = 1.38;
+    shopControls.minDistance = 1.45;
+    shopControls.maxDistance = (mobile && realm === 'atlas') ? 6.0 : 5.4;
   }
 
+  shopControls.setFocalOffset(focalOffsetX, 0, 0, !instant);
   shopControls.setLookAt(
     posePos.x, posePos.y, posePos.z,
     poseLook.x, poseLook.y, poseLook.z,
@@ -1947,14 +1950,18 @@ window.__qzSetSingularityMode = (mode) => {
 window.__qzTriggerStardust = () => {
   roomAct.triggerSingularityPulse();
 };
+window.__qzSetBlackHoleTime = (sec = 0) => {
+  roomAct.blackHoleAct?.setTimeOffset?.(sec);
+  updateActiveWorldSimulations(simElapsed, 0.016);
+  composer.render(0.016);
+};
 window.__qzSetSingularityMacro = async (enabled = true) => {
   if (state.act !== 'shop') await goAct('shop', true);
   await ensureRoomLoaded();
   setRealm('singularity', true);
   if (enabled) {
-    const mobile = isCompactMobile();
-    const tx = mobile ? 0.0 : 0.34;
-    shopControls.setLookAt(tx, 2.08, 2.02, tx, 1.98, 0.35, false);
+    shopControls.setFocalOffset(0, 0, 0, false);
+    shopControls.setLookAt(0.0, 2.08, 2.02, 0.0, 1.98, 0.35, false);
     shopControls.update(0.1);
     camPos.copy(camera.position);
     shopControls.getTarget(camLook);
@@ -1970,6 +1977,7 @@ window.__qzSetAtlasMacro = async (enabled = true) => {
   await ensureRoomLoaded();
   setRealm('atlas', true);
   if (enabled) {
+    shopControls.setFocalOffset(0, 0, 0, false);
     // 1.8x macro close-up over Qinghai-Tibet / Sichuan Basin / Taihang mountain ridges
     shopControls.setLookAt(-0.18, 2.02, 1.82, -0.32, 1.05, 0.25, false);
     shopControls.update(0.1);
@@ -1984,6 +1992,7 @@ window.__qzSetRiverMacro = async (enabled = true) => {
   await ensureRoomLoaded();
   setRealm('river', true);
   if (enabled) {
+    shopControls.setFocalOffset(0, 0, 0, false);
     // 1.8x low-angle close-up over canal water surface, stone bridge reflection & drooping willows
     shopControls.setLookAt(0.08, 2.08, -6.10, -0.05, 1.32, -9.85, false);
     shopControls.update(0.1);
@@ -2044,11 +2053,11 @@ window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
     if (r === 'atlas') {
       const ex = getExhibitById('atlas');
       const p = getInspectPoseFromExhibit(ex);
-      const off = (!mobile && ex.desktopTargetOffset) ? ex.desktopTargetOffset : new THREE.Vector3();
-      return { pos: p.pos.clone().add(off), look: p.look.clone().add(off), fov: ex.fov || rm.fov };
+      const fx = mobile ? 0.0 : 0.78;
+      return { pos: p.pos.clone(), look: p.look.clone(), fx, fov: ex.fov || rm.fov };
     }
-    const off = (!mobile && rm.desktopOffset) ? rm.desktopOffset : new THREE.Vector3();
-    return { pos: rm.pos.clone().add(off), look: rm.target.clone().add(off), fov: rm.fov };
+    const fx = mobile ? 0.0 : (r === 'singularity' ? 0.62 : (r === 'river' ? 0.30 : 0.0));
+    return { pos: rm.pos.clone(), look: rm.target.clone(), fx, fov: rm.fov };
   };
   const pA = poseFor(fromRealm);
   const pB = poseFor(toRealm);
@@ -2056,6 +2065,7 @@ window.__qzPreviewRealmMorph = async (fromRealm, toRealm, t) => {
   setCameraFov(THREE.MathUtils.lerp(pA.fov, pB.fov, k));
   const curP = pA.pos.lerp(pB.pos, k);
   const curL = pA.look.lerp(pB.look, k);
+  shopControls.setFocalOffset(THREE.MathUtils.lerp(pA.fx, pB.fx, k), 0, 0, false);
   shopControls.setLookAt(curP.x, curP.y, curP.z, curL.x, curL.y, curL.z, false);
   shopControls.update(0.1);
   camPos.copy(camera.position);

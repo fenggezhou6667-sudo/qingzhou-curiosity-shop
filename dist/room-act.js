@@ -191,12 +191,12 @@ export function buildRoomAct(dpr = 1) {
   const group = new THREE.Group();
   group.name = 'QZ_Act2_Compass_Room';
 
-  // 1. Exterior Twilight Sunflower Horizon Backdrop behind back window (fades out cleanly when shutters open for river!)
+  // 1. Unified Deep Midnight Starry Sky behind back window (matches Night Canal seamlessly & dims to obsidian in Singularity!)
   const winSkyMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: { value: 0 }, uOpacity: { value: 1.0 } },
+    uniforms: { uTime: { value: 0 }, uOpacity: { value: 1.0 }, uNightDim: { value: 0.0 } },
     vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -207,6 +207,7 @@ export function buildRoomAct(dpr = 1) {
     fragmentShader: `
       uniform float uTime;
       uniform float uOpacity;
+      uniform float uNightDim;
       varying vec2 vUv;
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
@@ -214,27 +215,30 @@ export function buildRoomAct(dpr = 1) {
         return fract(p.x * p.y);
       }
       void main() {
-        vec3 top = vec3(0.035, 0.042, 0.125);
-        vec3 mid = vec3(0.16, 0.10, 0.25);
-        vec3 hor = vec3(0.66, 0.34, 0.24);
+        vec3 top = vec3(0.008, 0.013, 0.036);
+        vec3 mid = vec3(0.022, 0.042, 0.095);
+        vec3 hor = vec3(0.048, 0.080, 0.142);
         vec3 col = mix(hor, mid, smoothstep(0.05, 0.48, vUv.y));
-        col = mix(col, top, smoothstep(0.42, 0.92, vUv.y));
+        col = mix(col, top, smoothstep(0.45, 0.94, vUv.y));
+        // Subtle distant town lantern warmth hugging only the lowest 10%
+        col += vec3(0.10, 0.068, 0.042) * exp(-vUv.y * 14.0) * (1.0 - uNightDim * 0.85);
 
-        vec2 cellUv = vUv * vec2(68.0, 44.0);
+        vec2 cellUv = vUv * vec2(74.0, 48.0);
         vec2 g = floor(cellUv);
         vec2 f = fract(cellUv) - 0.5;
         float st = hash21(g);
-        if (st > 0.968 && vUv.y > 0.30) {
+        if (st > 0.968 && vUv.y > 0.24) {
           vec2 jitter = vec2(hash21(g + 7.1), hash21(g + 19.3)) * 0.44 - 0.22;
           float d2 = dot(f - jitter, f - jitter);
           float pinpoint = exp(-d2 * 145.0);
           float tw = 0.55 + 0.45 * sin(uTime * 2.1 + st * 250.0);
-          col += vec3(0.98, 0.94, 1.0) * smoothstep(0.30, 0.68, vUv.y) * pinpoint * tw * 1.15;
+          col += vec3(0.90, 0.94, 1.0) * smoothstep(0.24, 0.62, vUv.y) * pinpoint * tw * 1.1;
         }
-        float ridge = 0.14 + 0.03 * sin(vUv.x * 16.0) + 0.015 * cos(vUv.x * 38.0 + uTime * 0.6);
+        float ridge = 0.12 + 0.025 * sin(vUv.x * 16.0) + 0.012 * cos(vUv.x * 38.0 + uTime * 0.5);
         if (vUv.y < ridge) {
-          col = mix(vec3(0.04, 0.03, 0.06), col, smoothstep(ridge - 0.02, ridge, vUv.y));
+          col = mix(vec3(0.008, 0.012, 0.024), col, smoothstep(ridge - 0.02, ridge, vUv.y));
         }
+        col *= mix(1.0, 0.32, clamp(uNightDim, 0.0, 1.0));
         gl_FragColor = vec4(col, uOpacity);
         #include <colorspace_fragment>
       }
@@ -266,9 +270,9 @@ export function buildRoomAct(dpr = 1) {
         return fract(p.x * p.y);
       }
       void main() {
-        vec3 zenith = vec3(0.016, 0.024, 0.072);
-        vec3 mid = vec3(0.045, 0.078, 0.165);
-        vec3 horizon = vec3(0.09, 0.14, 0.22);
+        vec3 zenith = vec3(0.008, 0.013, 0.036);
+        vec3 mid = vec3(0.024, 0.046, 0.102);
+        vec3 horizon = vec3(0.052, 0.086, 0.146);
         vec3 col = mix(horizon, mid, smoothstep(0.05, 0.45, vUv.y));
         col = mix(col, zenith, smoothstep(0.45, 0.95, vUv.y));
 
@@ -416,13 +420,13 @@ export function buildRoomAct(dpr = 1) {
     return pt;
   };
   const exhibitLights = {
-    photo: addLight(0xffcf82, 4.2, 8.2, -3.25, 2.75, 0.55),
-    moyan: addLight(0xffc676, 3.1, 7.6, -1.65, 2.55, 0.05),
-    lab: addLight(0x7ef0cf, 3.8, 8.2, 2.15, 2.70, 0.05),
-    atlas: addLight(0x9cf0df, 4.8, 9.0, -0.35, 3.1, 0.85),
-    river: addLight(0xa8c8ff, 4.2, 16.0, 0.0, 3.8, -7.8, 1.2)
+    photo: addLight(0xffbc62, 4.4, 8.2, -3.25, 2.75, 0.55),
+    moyan: addLight(0xffb252, 3.3, 7.6, -1.65, 2.55, 0.05),
+    lab: addLight(0x48dab6, 3.8, 8.2, 2.15, 2.70, 0.05),
+    atlas: addLight(0x74e8d4, 4.8, 9.0, -0.35, 3.1, 0.85),
+    river: addLight(0x88b4ff, 4.0, 16.0, 0.0, 3.8, -7.8, 1.2)
   };
-  const windowRim = new THREE.DirectionalLight(0xd696b8, 0.65);
+  const windowRim = new THREE.DirectionalLight(0x6c94d8, 0.48);
   windowRim.position.set(0, 4.2, -9.5);
   windowRim.target.position.set(0, 1.0, 0.5);
   group.add(windowRim, windowRim.target);
@@ -748,6 +752,7 @@ export function buildRoomAct(dpr = 1) {
     }
 
     uObsMix.value = morph.obsMix;
+    winSkyMat.uniforms.uNightDim.value = morph.obsMix;
     winSkyMat.uniforms.uOpacity.value = Math.max(0, 1.0 - smoothstep(0.05, 0.55, morph.windowOpen));
     winSky.visible = winSkyMat.uniforms.uOpacity.value > 0.01;
     miniRiverMount.visible = morph.windowOpen > 0.02;

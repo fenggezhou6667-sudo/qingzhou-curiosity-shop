@@ -126,10 +126,10 @@ export function buildSunflowerAct(dpr = 1) {
   group.add(skyDome);
 
   // =========================================================================
-  // 2. 3-LAYER 360-DEGREE SEAMLESS PANORAMIC MOUNTAIN RINGS (ZERO CUTOFFS!)
+  // 2. 4-LAYER 360-DEGREE SEAMLESS RIDGED-MULTIFRACTAL MOUNTAIN RANGES
   // =========================================================================
-  function makeRidgeRing(radius, height, baseY, colorHex, rimHex, mistAmt, seedOff, addCanopy = false) {
-    const segs = 224;
+  function makeRidgeRing(radius, height, baseY, colorHex, rimHex, mistAmt, seedOff, addCanopy = false, addLights = false) {
+    const segs = 320;
     const geo = new THREE.CylinderGeometry(radius, radius, height, segs, 1, true);
     const pos = geo.attributes.position;
     const uvs = geo.attributes.uv;
@@ -140,22 +140,25 @@ export function buildSunflowerAct(dpr = 1) {
       const th = Math.atan2(pz, px);
       const isTop = py > 0;
       if (isTop) {
-        // Strictly periodic integer harmonics -> C^infinity wrap around 0..2pi (ZERO seam!)
+        // Strictly periodic integer-harmonic ridged multifractal -> crisp alpine peaks & broad glacial valleys, ZERO 0..2pi seam!
+        const w1 = 1.0 - Math.abs(Math.sin(th * 2.0 + seedOff));
+        const w2 = 1.0 - Math.abs(Math.sin(th * 3.0 - seedOff * 1.4));
+        const w3 = 1.0 - Math.abs(Math.cos(th * 6.0 + seedOff * 0.9));
+        const w4 = 1.0 - Math.abs(Math.sin(th * 11.0 - seedOff * 2.1));
+        const valleyMod = 0.72 + 0.28 * Math.sin(th * 3.0 + seedOff * 0.65);
         let ridge =
-          Math.sin(th * 2.0 + seedOff) * height * 0.25 +
-          Math.sin(th * 3.0 - seedOff * 1.3) * height * 0.17 +
-          Math.cos(th * 5.0 + seedOff * 0.8) * height * 0.10 +
-          Math.sin(th * 9.0 - seedOff * 2.1) * height * 0.045 +
-          Math.cos(th * 14.0 + seedOff * 1.7) * height * 0.020;
+          (w1 * 0.42 + w2 * 0.28 + w3 * 0.16 + w4 * 0.08) * height * 0.76 * valleyMod +
+          Math.sin(th * 5.0 - seedOff * 1.1) * height * 0.08;
         if (addCanopy) {
-          const c1 = Math.pow(Math.max(1e-5, 0.5 + 0.5 * Math.sin(th * 34.0 + seedOff * 2.3)), 1.7) * 0.58;
-          const c2 = Math.pow(Math.max(1e-5, 0.5 + 0.5 * Math.cos(th * 52.0 - seedOff * 1.1)), 2.0) * 0.34;
-          ridge += c1 + c2;
+          const p1 = Math.pow(Math.max(1e-5, 0.5 + 0.5 * Math.sin(th * 42.0 + seedOff * 2.3)), 1.65) * 0.52;
+          const p2 = Math.pow(Math.max(1e-5, 0.5 + 0.5 * Math.cos(th * 68.0 - seedOff * 1.1)), 1.95) * 0.34;
+          const p3 = Math.pow(Math.max(1e-5, 0.5 + 0.5 * Math.sin(th * 96.0 + seedOff * 0.7)), 2.2) * 0.20;
+          ridge += p1 + p2 + p3;
         }
-        pos.setY(i, height * 0.36 + ridge);
+        pos.setY(i, height * 0.14 + ridge);
         uvs.setY(i, 1.0);
       } else {
-        pos.setY(i, -height * 0.65);
+        pos.setY(i, -height * 0.68);
         uvs.setY(i, 0.0);
       }
     }
@@ -167,14 +170,17 @@ export function buildSunflowerAct(dpr = 1) {
       uniforms: {
         uBase: { value: new THREE.Color(colorHex) },
         uRim: { value: new THREE.Color(rimHex) },
-        uMistAmt: { value: mistAmt }
+        uMistAmt: { value: mistAmt },
+        uAddLights: { value: addLights ? 1.0 : 0.0 }
       },
       vertexShader: `
         varying float vV;
         varying vec3 vUnitDir;
+        varying vec3 vNormalW;
         void main() {
           vV = uv.y;
           vUnitDir = normalize(vec3(position.x, 0.0, position.z) + vec3(1e-6, 0.0, 0.0));
+          vNormalW = normalize(normal);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -182,8 +188,10 @@ export function buildSunflowerAct(dpr = 1) {
         uniform vec3 uBase;
         uniform vec3 uRim;
         uniform float uMistAmt;
+        uniform float uAddLights;
         varying float vV;
         varying vec3 vUnitDir;
+        varying vec3 vNormalW;
 
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -212,19 +220,36 @@ export function buildSunflowerAct(dpr = 1) {
         }
 
         void main() {
-          // Sample noise with seamless 3D azimuth coordinates so 0..2pi has zero wrap artifact
-          vec2 azCoord = vUnitDir.xz * 7.5;
-          float tex = fbm(vec2(azCoord.x + azCoord.y * 0.6, vV * 4.8));
-          float micro = fbm(vec2(azCoord.x * 2.8 - azCoord.y * 1.9, vV * 13.0));
-          float shade = mix(0.76, 1.18, tex * 0.65 + micro * 0.35);
+          vec2 azCoord = vUnitDir.xz * 9.0;
+          float tex = fbm(vec2(azCoord.x + azCoord.y * 0.65, vV * 5.2));
+          float micro = fbm(vec2(azCoord.x * 3.4 - azCoord.y * 2.1, vV * 14.0));
+          float shade = mix(0.68, 1.24, tex * 0.62 + micro * 0.38);
 
-          float rim = smoothstep(0.84, 1.0, vV);
-          float valleyMist = smoothstep(0.0, 0.46, vV);
-          vec3 rockCol = uBase * shade;
-          rockCol = mix(rockCol, uRim, rim * 0.36);
+          // Dusk sun sculpting: sunlit amber-coral ridges vs deep indigo shadow facets
+          vec3 sunDir = normalize(vec3(-0.35, 0.28, -0.89));
+          float slopeLit = clamp(dot(normalize(-vNormalW), sunDir) * 0.5 + 0.5, 0.0, 1.0);
+          float crestGlow = smoothstep(0.76, 1.0, vV);
 
-          vec3 mistCol = vec3(0.20, 0.12, 0.25);
+          vec3 shadowFacet = mix(uBase * 0.66, vec3(0.06, 0.06, 0.14), 0.38);
+          vec3 litFacet = mix(uBase * 1.24, uRim, 0.42 + 0.48 * crestGlow);
+          vec3 rockCol = mix(shadowFacet, litFacet, smoothstep(0.24, 0.82, slopeLit + crestGlow * 0.28)) * shade;
+
+          // Stratified luminous dusk horizon mist cleanly separating the 4 mountain layers
+          float valleyMist = smoothstep(0.08, 0.66, vV);
+          vec3 mistCol = mix(vec3(0.36, 0.22, 0.36), vec3(0.58, 0.32, 0.34), slopeLit * 0.55);
           vec3 col = mix(mistCol, rockCol, mix(1.0 - uMistAmt, 1.0, valleyMist));
+
+          // Distant foothill village lights scattered along lower shadowed valleys
+          if (uAddLights > 0.5 && vV > 0.22 && vV < 0.58) {
+            vec2 vCell = floor(vec2(atan(vUnitDir.z, vUnitDir.x) * 38.0, vV * 24.0));
+            vec2 vFrac = fract(vec2(atan(vUnitDir.z, vUnitDir.x) * 38.0, vV * 24.0)) - 0.5;
+            float vh = hash21(vCell + vec2(17.3, 9.1));
+            if (vh > 0.94) {
+              float lamp = exp(-dot(vFrac, vFrac) * 28.0);
+              col += vec3(1.15, 0.72, 0.32) * lamp * 0.75;
+            }
+          }
+
           col = clamp(col, vec3(0.0), vec3(4.0));
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
@@ -235,9 +260,10 @@ export function buildSunflowerAct(dpr = 1) {
     m.position.set(0, baseY, -6.0);
     group.add(m);
   }
-  makeRidgeRing(136, 26.0, 2.2, 0x221734, 0x8f565a, 0.72, 0.4, false);
-  makeRidgeRing(98, 17.5, 0.6, 0x1b142c, 0x9b5a4e, 0.54, 1.9, false);
-  makeRidgeRing(64, 10.5, -0.8, 0x121520, 0x7c503c, 0.30, 3.8, true);
+  makeRidgeRing(154, 38.0, 7.5, 0x2a1d44, 0xba6a6c, 0.86, 0.3, false, false);
+  makeRidgeRing(118, 28.0, 4.8, 0x201836, 0xc27058, 0.68, 1.7, false, false);
+  makeRidgeRing(84, 19.0, 2.2, 0x16172a, 0x945a46, 0.48, 3.2, false, true);
+  makeRidgeRing(56, 11.5, 0.1, 0x0f141e, 0x70503e, 0.26, 4.9, true, false);
 
   // =========================================================================
   // 3. TEXTURED 360-DEGREE ROLLING MEADOW GROUND + STEPPING STONES + LANTERNS

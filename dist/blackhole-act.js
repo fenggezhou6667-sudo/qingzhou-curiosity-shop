@@ -187,18 +187,26 @@ export function buildBlackHoleAct(dpr = 1) {
             vec3 pHit = mix(p, pNext, abs(p.y) / denom);
             float rHit = length(pHit.xz);
             if (rHit > 2.06 && rHit < 7.75) {
-              // Continuous Keplerian swirled plasma filaments (zero atan seam!)
-              float ang = uTime * (1.35 / max(1.0, rHit * sqrt(rHit))) + log(max(1.0, rHit)) * 3.7;
-              float ca = cos(ang), sa = sin(ang);
-              vec2 rotXZ = vec2(pHit.x * ca - pHit.z * sa, pHit.x * sa + pHit.z * ca);
+              // Bounded-twist Keplerian accretion layers (constant angular speed per layer -> ZERO long-term moire shear!)
+              float innerHeat = exp(-max(0.0, rHit - 2.15) * 0.52);
+              float angA = uTime * 0.34 + log(max(1.0, rHit)) * 2.15;
+              float caA = cos(angA), saA = sin(angA);
+              vec2 rotA = vec2(pHit.x * caA - pHit.z * saA, pHit.x * saA + pHit.z * caA);
 
-              float n1 = fbm2(rotXZ * 1.45);
-              float n2 = fbm2(rotXZ * 3.10 + vec2(4.2, -1.7));
-              float rings = 0.54 + 0.46 * sin(rHit * 3.6 - uTime * 0.75 + n1 * 4.4);
-              float plasma = smoothstep(0.16, 0.88, 0.52 * n1 + 0.28 * n2 + 0.26 * rings);
+              float angB = uTime * 0.62 + log(max(1.0, rHit)) * 2.95;
+              float caB = cos(angB), saB = sin(angB);
+              vec2 rotB = vec2(pHit.x * caB - pHit.z * saB, pHit.x * saB + pHit.z * caB);
+
+              float grazing = smoothstep(0.04, 0.34, abs(v.y));
+              float detail = mix(0.32, 1.0, grazing);
+
+              float n1 = fbm2(rotA * 0.78);
+              float n2 = fbm2(rotB * 1.42 + vec2(3.1, -1.4));
+              float nMix = mix(n1, n2, clamp(innerHeat * 0.75 + 0.15, 0.0, 1.0));
+              float rings = 0.62 + 0.38 * sin(rHit * 1.75 - uTime * 0.42 + n1 * 1.55) * detail;
+              float plasma = smoothstep(0.14, 0.88, 0.64 * nMix + 0.24 * rings + 0.12 * n2 * detail);
 
               float radEnv = smoothstep(2.06, 2.72, rHit) * smoothstep(7.75, 4.15, rHit);
-              float innerHeat = exp(-max(0.0, rHit - 2.15) * 0.52);
 
               // Relativistic Doppler Beaming Factor g
               vec3 velDir = normalize(vec3(-pHit.z, 0.0, pHit.x) + vec3(1e-5, 0.0, 0.0));
@@ -355,8 +363,13 @@ export function buildBlackHoleAct(dpr = 1) {
   let targetDoppler = 0.0;
   let pulseStrength = 0.0;
   let pulseRadiusRs = 7.4;
+  let timeOffset = 0.0;
   const _tmpCamLocal = new THREE.Vector3();
   const _tmpP = new THREE.Vector3();
+
+  function setTimeOffset(sec = 0.0) {
+    timeOffset = Number(sec) || 0.0;
+  }
 
   function setDopplerMode(enabled) {
     targetDoppler = enabled ? 1.0 : 0.0;
@@ -380,7 +393,7 @@ export function buildBlackHoleAct(dpr = 1) {
   }
 
   function update(elapsed, dt, camera, prefersReducedMotion) {
-    uniforms.uTime.value = elapsed;
+    uniforms.uTime.value = elapsed + timeOffset;
     uniforms.uDoppler.value += (targetDoppler - uniforms.uDoppler.value) * Math.min(1, dt * 6.0);
 
     if (camera) {
@@ -453,6 +466,7 @@ export function buildBlackHoleAct(dpr = 1) {
     group,
     volumeMesh,
     stardustPoints,
+    setTimeOffset,
     setDopplerMode,
     triggerStardustInfall,
     getBloomTargets: () => [volumeMesh, stardustPoints],
