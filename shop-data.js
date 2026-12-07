@@ -315,6 +315,16 @@ export function sceneKeyFromActRealm(act, realm = 'study') {
 }
 
 const AMBIENT_VOL_KEY = 'qz-ambient-volume';
+const AMBIENT_PREF_KEY = 'qz-ambient-pref-v1';
+
+export function getSavedAmbientPref() {
+  try {
+    return localStorage.getItem(AMBIENT_PREF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function readSavedAmbientVolume() {
   try {
     const raw = Number(localStorage.getItem(AMBIENT_VOL_KEY));
@@ -332,6 +342,7 @@ export function createRealmSoundscape() {
   let masterGain = null;
   let channelGains = null;
   let studyRainTrim = null;
+  let singBreathGain = null;
   let timers = [];
   let activeSources = [];
 
@@ -469,50 +480,23 @@ export function createRealmSoundscape() {
       const studyRain = makeNoiseLayer('bandpass', 1650, 0.9, channelGains.study, weatherMode === 'rain' ? 0.26 : 0.16, 0.25);
       studyRainTrim = studyRain.trim;
 
-      // 3. Atlas layers (ridge wind + mist + bowed D-A-D fifth drone)
-      const atlasWind = makeNoiseLayer('bandpass', 460, 1.15, channelGains.atlas, 0.44, -0.12);
-      makeNoiseLayer('bandpass', 1400, 1.3, channelGains.atlas, 0.18, 0.26);
-      const atlasDroneLpf = ctx.createBiquadFilter();
-      atlasDroneLpf.type = 'lowpass';
-      atlasDroneLpf.frequency.value = 240;
-      const atlasDroneTrim = ctx.createGain();
-      atlasDroneTrim.gain.value = 0.24;
-      atlasDroneLpf.connect(atlasDroneTrim).connect(channelGains.atlas);
-      for (const f of [73.42, 110.0, 146.9]) {
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = f;
-        osc.connect(atlasDroneLpf);
-        osc.start();
-        activeSources.push(osc);
-      }
+      // 3. Atlas layers (airy mountain ridge breeze + pine-needle air — zero low engine hum)
+      const atlasWind = makeNoiseLayer('bandpass', 560, 0.85, channelGains.atlas, 0.36, -0.14);
+      makeNoiseLayer('bandpass', 1650, 1.1, channelGains.atlas, 0.16, 0.24);
 
-      // 4. Singularity layers (deep Gargantua resonant organ + cosmic plasma wind)
-      const singWind = makeNoiseLayer('bandpass', 420, 1.0, channelGains.singularity, 0.32, 0.0);
-      const droneLpf = ctx.createBiquadFilter();
-      droneLpf.type = 'lowpass';
-      droneLpf.frequency.value = 210;
-      droneLpf.Q.value = 2.2;
-      const droneTrim = ctx.createGain();
-      droneTrim.gain.value = 0.36;
-      droneLpf.connect(droneTrim).connect(channelGains.singularity);
-      for (const f of [65.41, 98.0, 130.81, 146.83]) {
-        const osc1 = ctx.createOscillator();
-        osc1.type = 'sine';
-        osc1.frequency.value = f;
-        osc1.connect(droneLpf);
-        osc1.start();
-        activeSources.push(osc1);
-
-        const osc2 = ctx.createOscillator();
-        osc2.type = 'sawtooth';
-        osc2.frequency.value = f * 1.003;
-        const sawTrim = ctx.createGain();
-        sawTrim.gain.value = 0.16;
-        osc2.connect(sawTrim).connect(droneLpf);
-        osc2.start();
-        activeSources.push(osc2);
-      }
+      // 4. Singularity layers (velvet cosmic wind + single ultra-soft 12s breathing sub-sine)
+      const singWind = makeNoiseLayer('bandpass', 680, 0.9, channelGains.singularity, 0.16, 0.0);
+      const singSubLpf = ctx.createBiquadFilter();
+      singSubLpf.type = 'lowpass';
+      singSubLpf.frequency.value = 110;
+      singBreathGain = ctx.createGain();
+      singBreathGain.gain.value = 0.045;
+      const singSubOsc = ctx.createOscillator();
+      singSubOsc.type = 'sine';
+      singSubOsc.frequency.value = 55.0;
+      singSubOsc.connect(singSubLpf).connect(singBreathGain).connect(channelGains.singularity);
+      singSubOsc.start();
+      activeSources.push(singSubOsc);
 
       // 5. River layers (hull-lapping low + babbling surface)
       const riverLow = makeNoiseLayer('lowpass', 420, 0.7, channelGains.river, 0.50, -0.2);
@@ -570,9 +554,12 @@ export function createRealmSoundscape() {
         const t = sfxCtx.currentTime;
         meadowLow.flt.frequency.setTargetAtTime(215 + Math.sin(lfoPhase * 0.42) * 85 + Math.sin(lfoPhase * 0.17) * 40, t, 0.40);
         meadowGrass.flt.frequency.setTargetAtTime(1240 + Math.cos(lfoPhase * 0.36) * 320, t, 0.45);
-        atlasWind.flt.frequency.setTargetAtTime(460 + Math.sin(lfoPhase * 0.31) * 140, t, 0.50);
-        singWind.flt.frequency.setTargetAtTime(440 + Math.sin(lfoPhase * 0.23) * 165, t, 0.55);
-        droneLpf.frequency.setTargetAtTime(235 + Math.sin(lfoPhase * 0.19) * 115, t, 0.65);
+        atlasWind.flt.frequency.setTargetAtTime(610 + Math.sin(lfoPhase * 0.31) * 150, t, 0.50);
+        singWind.flt.frequency.setTargetAtTime(770 + Math.sin(lfoPhase * 0.21) * 210, t, 0.60);
+        if (singBreathGain) {
+          const breath = 0.5 + 0.5 * Math.sin(lfoPhase * 0.145);
+          singBreathGain.gain.setTargetAtTime(0.025 + breath * 0.047, t, 0.65);
+        }
         riverLow.flt.frequency.setTargetAtTime(420 + Math.cos(lfoPhase * 0.55) * 110, t, 0.38);
         riverSurf.flt.frequency.setTargetAtTime(1550 + Math.sin(lfoPhase * 0.72) * 440, t, 0.35);
       }, 360));
@@ -636,9 +623,9 @@ export function createRealmSoundscape() {
         playFilteredNoiseEvent('study', 900, 1800, 700, 1.8, 0.45, 0.085, pan);
       });
 
-      // Atlas: Guqin / Guzheng D-major pentatonic 1..3-note phrases
+      // Atlas: Serene Guqin / Guzheng D-major pentatonic 1..3-note phrases + distant mountain chime
       const guqinNotes = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
-      scheduleJitter(3200, 6000, () => {
+      scheduleJitter(2600, 5200, () => {
         if (!enabled || document.hidden || activeKey !== 'atlas') return;
         const notesInPhrase = 1 + Math.floor(Math.random() * 3);
         const startIdx = Math.floor(Math.random() * (guqinNotes.length - 2));
@@ -648,21 +635,28 @@ export function createRealmSoundscape() {
           const pan = -0.4 + i * 0.35 + (Math.random() - 0.5) * 0.2;
           trackTimer(setTimeout(() => {
             if (!enabled || document.hidden || activeKey !== 'atlas') return;
-            playVoiceTone('atlas', f, 2.1, 'triangle', 0.105, pan, 0.012, 0.992);
-            playVoiceTone('atlas', f * 2.0, 1.4, 'sine', 0.036, pan, 0.012, 0.996);
+            playVoiceTone('atlas', f, 2.2, 'triangle', 0.11, pan, 0.012, 0.992);
+            playVoiceTone('atlas', f * 2.0, 1.45, 'sine', 0.038, pan, 0.012, 0.996);
             playVoiceTone('atlas', f * 3.0, 0.85, 'sine', 0.018, pan, 0.012, 0.996);
           }, delayMs));
         }
       });
 
-      // Singularity: Slow ethereal high glass fifth harmonic swells
-      const singHarmonics = [392.0, 587.33, 659.25];
-      scheduleJitter(4800, 8500, () => {
+      scheduleJitter(10000, 17000, () => {
+        if (!enabled || document.hidden || activeKey !== 'atlas') return;
+        const pan = (Math.random() - 0.5) * 0.7;
+        playVoiceTone('atlas', 293.66, 3.8, 'sine', 0.055, pan, 0.04, 0.998);
+        playVoiceTone('atlas', 587.33, 2.8, 'sine', 0.024, pan, 0.04, 0.998);
+      });
+
+      // Singularity: Luminous celestial glass stardust fifth/octave harmonic swells
+      const singHarmonics = [261.63, 392.0, 523.25, 587.33, 659.25, 880.0];
+      scheduleJitter(3600, 6600, () => {
         if (!enabled || document.hidden || activeKey !== 'singularity') return;
         const f = singHarmonics[Math.floor(Math.random() * singHarmonics.length)];
         const pan = (Math.random() - 0.5) * 0.9;
-        playVoiceTone('singularity', f, 3.6, 'sine', 0.07, pan, 1.6, 1.0);
-        playVoiceTone('singularity', f * 1.498, 3.6, 'sine', 0.04, -pan, 1.6, 1.0);
+        playVoiceTone('singularity', f, 5.2, 'sine', 0.068, pan, 2.1, 1.0);
+        playVoiceTone('singularity', f * 1.498, 5.2, 'sine', 0.038, -pan, 2.1, 1.0);
       });
 
       // River: Wupeng oar stroke + upward droplet pings & occasional bamboo flute whisper
@@ -731,6 +725,7 @@ export function createRealmSoundscape() {
     },
     setEnabled(next) {
       enabled = Boolean(next);
+      try { localStorage.setItem(AMBIENT_PREF_KEY, enabled ? '1' : '0'); } catch { /* ignore */ }
       if (enabled) ensureNodes();
       applyGains();
       return enabled;

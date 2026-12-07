@@ -797,11 +797,12 @@ export function buildRoomAct(dpr = 1) {
     return { x: xBase, z: zStart, boatObstacles: RIVER_BOAT_OBSTACLES };
   }
 
-  // Exterior Jiangnan Canal Weather Particles (attached inside miniRiverMount, outside interior room walls)
-  const rwCount = 180;
+  // Exterior Jiangnan Canal Weather Particles (3-tier bokeh snow / rain / leaves / firefly, outside room walls)
+  const rwCount = 320;
   const rwPos = new Float32Array(rwCount * 3);
   const rwPhase = new Float32Array(rwCount);
   const rwSeed = new Float32Array(rwCount);
+  const rwLayer = new Float32Array(rwCount);
   for (let i = 0; i < rwCount; i++) {
     const s1 = Math.sin((i + 1) * 12.9898) * 43758.5453;
     const s2 = Math.sin((i + 1) * 78.233) * 19341.123;
@@ -810,15 +811,17 @@ export function buildRoomAct(dpr = 1) {
     const f2 = s2 - Math.floor(s2);
     const f3 = s3 - Math.floor(s3);
     rwPos[i * 3] = -2.4 + f1 * 4.8;
-    rwPos[i * 3 + 1] = 0.05 + f2 * 2.40;
+    rwPos[i * 3 + 1] = 0.02 + f2 * 2.43;
     rwPos[i * 3 + 2] = -9.8 + f3 * 8.15;
     rwPhase[i] = f1 * Math.PI * 2.0;
     rwSeed[i] = f2;
+    rwLayer[i] = f3 < 0.18 ? 1.0 : (f3 < 0.58 ? 0.5 : 0.0);
   }
   const rwGeo = new THREE.BufferGeometry();
   rwGeo.setAttribute('position', new THREE.BufferAttribute(rwPos, 3));
   rwGeo.setAttribute('aPhase', new THREE.BufferAttribute(rwPhase, 1));
   rwGeo.setAttribute('aSeed', new THREE.BufferAttribute(rwSeed, 1));
+  rwGeo.setAttribute('aLayer', new THREE.BufferAttribute(rwLayer, 1));
   const riverWeatherMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -827,33 +830,49 @@ export function buildRoomAct(dpr = 1) {
       uTime: { value: 0 },
       uScale: { value: dpr },
       uMode: { value: 3 },
-      uOpacity: { value: 0.88 }
+      uOpacity: { value: 0.90 }
     },
     vertexShader: `
       attribute float aPhase;
       attribute float aSeed;
+      attribute float aLayer;
       varying float vPhase;
       varying float vSeed;
+      varying float vLayer;
+      varying float vFade;
       uniform float uTime;
       uniform float uScale;
       uniform float uMode;
       void main() {
         vPhase = aPhase;
         vSeed = aSeed;
+        vLayer = aLayer;
         vec3 p = position;
-        float speed = mix(0.08, 0.36, step(2.5, uMode));
+        float speed = mix(0.08, 0.24 + aLayer * 0.16 + aSeed * 0.12, step(2.5, uMode));
         if (uMode > 0.5 && uMode < 1.5) speed = 3.2;
-        else if (uMode >= 1.5 && uMode < 2.5) speed = 0.58;
-        float y = 0.05 + mod(p.y - uTime * speed * (0.82 + aSeed * 0.36), 2.40);
-        float swayAmp = (uMode >= 0.5 && uMode < 1.5) ? 0.04 : 0.24;
-        float x = p.x + sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * swayAmp;
-        float z = p.z + cos(uTime * 0.55 + aPhase * 1.3) * 0.14;
+        else if (uMode >= 1.5 && uMode < 2.5) speed = 0.52 + aSeed * 0.16;
+        float y = 0.02 + mod(p.y - uTime * speed, 2.43);
+        vFade = smoothstep(0.02, 0.34, y) * smoothstep(2.45, 2.04, y);
+        float x = p.x;
+        float z = p.z;
+        if (uMode >= 2.5) {
+          float gust = sin(uTime * 0.48 + p.z * 0.42) * (0.14 + aLayer * 0.18);
+          x += gust + sin(uTime * 0.95 + aPhase + y * 1.4) * (0.16 + aLayer * 0.14) + cos(uTime * 1.65 + aPhase * 1.8) * 0.08;
+          z += cos(uTime * 0.72 + aPhase * 1.3 + y * 1.1) * 0.16;
+        } else if (uMode >= 0.5 && uMode < 1.5) {
+          x += 0.04 * sin(uTime * 0.7 + aPhase);
+          z += cos(uTime * 0.55 + aPhase * 1.3) * 0.10;
+        } else {
+          x += sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * 0.24;
+          z += cos(uTime * 0.55 + aPhase * 1.3) * 0.14;
+        }
         vec4 mv = modelViewMatrix * vec4(x, y, z, 1.0);
-        float sz = (uMode >= 2.5) ? (22.0 + aSeed * 12.0)
-                 : (uMode >= 1.5) ? (26.0 + aSeed * 14.0)
+        float snowSz = mix(10.0, 34.0, aLayer) + aSeed * 7.0;
+        float sz = (uMode >= 2.5) ? snowSz
+                 : (uMode >= 1.5) ? (24.0 + aSeed * 12.0)
                  : (uMode >= 0.5) ? (22.0 + aSeed * 10.0)
                  : (18.0 + aSeed * 12.0);
-        gl_PointSize = clamp(sz * uScale / max(1.4, -mv.z), 2.2, 11.0);
+        gl_PointSize = clamp(sz * uScale / max(1.4, -mv.z), 1.8, 15.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -863,6 +882,8 @@ export function buildRoomAct(dpr = 1) {
       uniform float uOpacity;
       varying float vPhase;
       varying float vSeed;
+      varying float vLayer;
+      varying float vFade;
       void main() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         vec3 col = vec3(1.0);
@@ -870,8 +891,12 @@ export function buildRoomAct(dpr = 1) {
         if (uMode >= 2.5) {
           float d = length(uv);
           if (d > 0.5) discard;
-          col = vec3(0.92, 0.96, 1.0);
-          alpha = (exp(-d * d * 24.0) + exp(-d * d * 7.5) * 0.45) * 0.84;
+          float ang = atan(uv.y, uv.x) + vPhase;
+          float crystal = 1.0 + 0.16 * cos(ang * 6.0);
+          float sharp = exp(-d * d * 22.0 * crystal) + exp(-d * d * 8.0) * 0.35;
+          float bokeh = exp(-d * d * 5.8) * 0.56;
+          col = vec3(0.86, 0.91, 0.99);
+          alpha = mix(sharp * 0.78, bokeh, smoothstep(0.35, 1.0, vLayer)) * (0.65 + 0.35 * vSeed);
         } else if (uMode >= 1.5) {
           float ang = vPhase + uTime * (1.2 + vSeed * 0.8);
           float ca = cos(ang), sa = sin(ang);
@@ -892,7 +917,7 @@ export function buildRoomAct(dpr = 1) {
           col = vec3(1.0, 0.88, 0.42);
           alpha = exp(-d * d * 18.0) * pulse * 0.82;
         }
-        gl_FragColor = vec4(col, alpha * uOpacity);
+        gl_FragColor = vec4(col, alpha * uOpacity * vFade);
         #include <colorspace_fragment>
       }
     `

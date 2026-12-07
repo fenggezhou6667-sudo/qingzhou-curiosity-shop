@@ -133,6 +133,7 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
     depthWrite: true,
     uniforms: {
       uTime: { value: 0 },
+      uRainAmount: { value: 0.0 },
       uBoatLights: { value: boatLights },
       uWishLights: { value: wishLights },
       uRipples: { value: ripples },
@@ -161,6 +162,7 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
     fragmentShader: /* glsl */ `
       #include <clipping_planes_pars_fragment>
       uniform float uTime;
+      uniform float uRainAmount;
       uniform vec3 uBoatLights[7];
       uniform vec4 uWishLights[8];
       uniform vec4 uRipples[4];
@@ -238,6 +240,29 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
               h += sin((d - radius) * 6.8) * env * 0.022;
             }
           }
+        }
+
+        // Fine scattered raindrop dimple rings across the canal during Rain weather
+        if (uRainAmount > 0.01) {
+          vec2 r1Uv = xz * 3.8;
+          vec2 r1Cell = floor(r1Uv);
+          vec2 r1F = fract(r1Uv);
+          float r1T = fract(uTime * 1.45 + hash21(r1Cell));
+          vec2 r1Center = vec2(0.22 + 0.56 * hash21(r1Cell + 3.1), 0.22 + 0.56 * hash21(r1Cell + 7.7));
+          float r1D = length(r1F - r1Center);
+          float r1Rad = r1T * 0.52;
+          float r1Ring = sin((r1D - r1Rad) * 28.0) * exp(-pow((r1D - r1Rad) * 6.5, 2.0)) * (1.0 - r1T);
+
+          vec2 r2Uv = xz * 5.7 + vec2(4.1, 2.3);
+          vec2 r2Cell = floor(r2Uv);
+          vec2 r2F = fract(r2Uv);
+          float r2T = fract(uTime * 1.95 + 0.45 + hash21(r2Cell + 19.3));
+          vec2 r2Center = vec2(0.22 + 0.56 * hash21(r2Cell + 5.4), 0.22 + 0.56 * hash21(r2Cell + 11.2));
+          float r2D = length(r2F - r2Center);
+          float r2Rad = r2T * 0.52;
+          float r2Ring = sin((r2D - r2Rad) * 28.0) * exp(-pow((r2D - r2Rad) * 6.5, 2.0)) * (1.0 - r2T);
+
+          h += (r1Ring + r2Ring * 0.85) * 0.011 * uRainAmount;
         }
         return h;
       }
@@ -337,6 +362,11 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
               col += vec3(0.34, 0.48, 0.56) * ring * 0.14;
             }
           }
+        }
+
+        if (uRainAmount > 0.01) {
+          float rainCrest = smoothstep(0.02, 0.22, abs(N.x) + abs(N.z));
+          col += vec3(0.42, 0.56, 0.72) * rainCrest * uRainAmount * 0.08 * bridgeBand;
         }
 
         // Subtle mist fade at far north horizon (-124)
@@ -482,4 +512,90 @@ export function createMiniWishLanternMesh() {
   };
 
   return g;
+}
+
+/**
+ * Dynamic world-normal snow-dusting shader injection for MeshStandardMaterial.
+ * Preserves clippingPlanes and vertexColors while accumulating subtle organic snow
+ * on upward-facing roof tiles, stone caps, bridge arches, and cat fur.
+ */
+export function applyDynamicSnowShader(mat, uSnowAmount, opts = {}) {
+  if (!mat || mat.userData?.__qzSnowPatched) return mat;
+  const {
+    cacheKey = 'default',
+    strength = 0.78,
+    maxCover = 0.72,
+    minNy = 0.42,
+    maxNy = 0.84,
+    freq = 1.8,
+    tint = [0.76, 0.83, 0.94]
+  } = opts;
+  const tintVec = new THREE.Vector3(tint[0], tint[1], tint[2]);
+  const prevOnBeforeCompile = mat.onBeforeCompile;
+  mat.userData = mat.userData || {};
+  mat.userData.__qzSnowPatched = true;
+  mat.customProgramCacheKey = () => `qz-snow-${cacheKey}`;
+  mat.onBeforeCompile = (shader, rendererRef) => {
+    if (typeof prevOnBeforeCompile === 'function') {
+      prevOnBeforeCompile(shader, rendererRef);
+    }
+    shader.uniforms.uSnowAmount = uSnowAmount;
+    shader.uniforms.uSnowTint = { value: tintVec };
+    shader.uniforms.uSnowParams = { value: new THREE.Vector4(strength, maxCover, minNy, maxNy) };
+    shader.uniforms.uSnowFreq = { value: freq };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vSnowWorldPos;\nvarying vec3 vSnowWorldNorm;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vSnowWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vec3 qzWn = mat3(modelMatrix) * objectNormal;
+        vSnowWorldNorm = length(qzWn) > 1e-5 ? normalize(qzWn) : vec3(0.0, 1.0, 0.0);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uSnowAmount;
+        uniform vec3 uSnowTint;
+        uniform vec4 uSnowParams;
+        uniform float uSnowFreq;
+        varying vec3 vSnowWorldPos;
+        varying vec3 vSnowWorldNorm;
+        float qzSnowH(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float qzSnowN(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(qzSnowH(i), qzSnowH(i + vec2(1.0, 0.0)), u.x),
+            mix(qzSnowH(i + vec2(0.0, 1.0)), qzSnowH(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float qzSnN = 0.62 * qzSnowN(vSnowWorldPos.xz * uSnowFreq) + 0.38 * qzSnowN(vSnowWorldPos.xz * (uSnowFreq * 2.7) + vec2(3.1, 7.4));
+        float qzSnUp = smoothstep(uSnowParams.z, uSnowParams.w, vSnowWorldNorm.y + (qzSnN - 0.5) * 0.26);
+        float qzSnPatch = smoothstep(0.22, 0.78, qzSnN + vSnowWorldNorm.y * 0.35);
+        float qzSnowCover = clamp(qzSnUp * qzSnPatch * uSnowAmount * uSnowParams.x, 0.0, uSnowParams.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTint, qzSnowCover);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.88, qzSnowCover * 0.6);`
+      );
+  };
+  mat.needsUpdate = true;
+  return mat;
 }

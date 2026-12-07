@@ -3379,6 +3379,24 @@ body[data-act="shop"]:not([data-realm="study"]) #station-deck {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
+
+  .weather-popover {
+    left: 8px;
+    width: min(268px, calc(100vw - 24px));
+  }
+
+  .city-links-strip {
+    flex-wrap: wrap;
+  }
+
+  .owner-form-row,
+  .daily-note-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .deck-actions {
+    flex-wrap: wrap;
+  }
 }
 
 /* Prominent Topbar Chronicle Pill & Dossier Renovation History */

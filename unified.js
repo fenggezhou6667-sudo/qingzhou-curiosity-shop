@@ -26,7 +26,7 @@ import {
   buildAtlasRiverShader,
   buildAtlasGoldenFilaments
 } from './atlas-fx.js';
-import { buildMiniRiverWaterMaterial, createCanalPlanarReflector } from './river-water.js';
+import { buildMiniRiverWaterMaterial, createCanalPlanarReflector, applyDynamicSnowShader } from './river-water.js';
 import {
   paintXuanPaperBase,
   makeWalnutTexture,
@@ -53,7 +53,8 @@ import {
   getCustomPhotos,
   getAllPoems,
   hydrateLiveFeed,
-  addRiverWish
+  addRiverWish,
+  getSavedAmbientPref
 } from './shop-data.js';
 import { fetchLiveFeed, parseIncomingSharedLantern } from './cloud-sync.js';
 import { createShopModals } from './shop-modals.js';
@@ -673,9 +674,42 @@ function ensureRoomLoaded() {
         riverWaterMesh = obj;
       } else if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const isCatChild = Boolean(obj.parent && obj.parent.name === 'Roof_Cat_3D');
         mats.forEach((m) => {
           m.clippingPlanes = clipPlanes;
           m.clipShadows = true;
+          const mName = m?.name || '';
+          if (/RiverTilePigment/i.test(mName)) {
+            applyDynamicSnowShader(m, uRiverSnow, {
+              cacheKey: 'river-tile',
+              strength: 0.88,
+              maxCover: 0.72,
+              minNy: 0.38,
+              maxNy: 0.82,
+              freq: 2.2,
+              tint: [0.76, 0.83, 0.95]
+            });
+          } else if (/RiverGranitePigment/i.test(mName)) {
+            applyDynamicSnowShader(m, uRiverSnow, {
+              cacheKey: 'river-granite',
+              strength: 0.48,
+              maxCover: 0.44,
+              minNy: 0.58,
+              maxNy: 0.90,
+              freq: 2.4,
+              tint: [0.74, 0.81, 0.93]
+            });
+          } else if (isCatChild) {
+            applyDynamicSnowShader(m, uRiverSnow, {
+              cacheKey: 'river-cat',
+              strength: 0.30,
+              maxCover: 0.28,
+              minNy: 0.65,
+              maxNy: 0.95,
+              freq: 6.0,
+              tint: [0.80, 0.86, 0.96]
+            });
+          }
           m.needsUpdate = true;
         });
       }
@@ -800,6 +834,7 @@ const modals = createShopModals({
   onTriggerSingularityPulse: () => roomAct.triggerSingularityPulse(),
   onCustomPhotosChanged: (photos) => applyLightboxPhotoTextures(photos),
   onWeatherChanged: (eff) => {
+    currentEffectiveWeather = eff || 'snow';
     sunflowerAct.setWeather?.(eff);
     roomAct.setWeather?.(eff);
   },
@@ -1598,6 +1633,9 @@ const _vMeadLook = new THREE.Vector3();
 const _vRoomPos = new THREE.Vector3();
 const _vRoomLook = new THREE.Vector3();
 
+const uRiverSnow = { value: 1.0 };
+let currentEffectiveWeather = 'snow';
+
 function updateActiveWorldSimulations(elapsed, dt) {
   if (sunflowerAct.group.visible) {
     sunflowerAct.update(elapsed, camera, state.smoothPtrX, state.smoothPtrY, state.sunflowerWalk, prefersReducedMotion, dt);
@@ -1617,6 +1655,12 @@ function updateActiveWorldSimulations(elapsed, dt) {
       atlasCityBeacons,
       prefersReducedMotion
     });
+    const riverSnowTarget = currentEffectiveWeather === 'snow' ? 1.0 : 0.0;
+    uRiverSnow.value += (riverSnowTarget - uRiverSnow.value) * Math.min(1, dt * 3.5);
+    if (miniWaterMat?.uniforms?.uRainAmount) {
+      const rainTarget = currentEffectiveWeather === 'rain' ? 1.0 : 0.0;
+      miniWaterMat.uniforms.uRainAmount.value += (rainTarget - miniWaterMat.uniforms.uRainAmount.value) * Math.min(1, dt * 3.5);
+    }
     for (const u of customShaderUniforms) u.value = elapsed;
     const ring = namedObjects.get('Atlas_Orbital_Ring');
     if (ring && !prefersReducedMotion) ring.rotation.y = elapsed * 0.14;
@@ -1652,8 +1696,13 @@ function updateActiveWorldSimulations(elapsed, dt) {
     if (eaveCatObj && !prefersReducedMotion) {
       catPetPulse = Math.max(0, catPetPulse - dt * 0.9);
       const stretch = Math.sin(catPetPulse * Math.PI);
+      const shakeCycle = elapsed % 9.0;
+      const snowShake = (currentEffectiveWeather === 'snow' && shakeCycle < 0.45)
+        ? Math.sin(shakeCycle * 36.0) * 0.08 * (1.0 - shakeCycle / 0.45)
+        : 0.0;
       eaveCatObj.scale.y = catBaseScaleY * (1.0 + 0.025 * Math.sin(elapsed * 2.1) + stretch * 0.16);
       eaveCatObj.rotation.y = Math.sin(elapsed * 0.52) * 0.055 + stretch * 0.34;
+      eaveCatObj.rotation.z = snowShake;
     }
   }
 }
@@ -1952,12 +2001,24 @@ window.addEventListener('resize', () => {
 });
 
 const initialWeather = resolveEffectiveWeather(getSavedWeatherMode());
+currentEffectiveWeather = initialWeather;
+uRiverSnow.value = initialWeather === 'snow' ? 1.0 : 0.0;
 updateSolarTermHUD(initialWeather);
 sunflowerAct.setWeather?.(initialWeather);
 roomAct.setWeather?.(initialWeather);
 modals.applyWeatherMode?.(getSavedWeatherMode(), true);
 modals.bindModalEvents();
 bindHudControls();
+
+if (getSavedAmbientPref()) {
+  const resumeAmbientOnce = () => {
+    window.removeEventListener('pointerdown', resumeAmbientOnce);
+    window.removeEventListener('keydown', resumeAmbientOnce);
+    modals.setAmbientEnabled(true);
+  };
+  window.addEventListener('pointerdown', resumeAmbientOnce, { passive: true });
+  window.addEventListener('keydown', resumeAmbientOnce, { passive: true });
+}
 
 // Instant First-Paint Straight into Sunflower Meadow!
 {
@@ -2137,11 +2198,17 @@ window.__qzSetRiverMacro = async (enabled = true) => {
   composer.render(0.016);
 };
 function petRiverCat() {
-  const CAT_WHISPERS = [
-    '檐下黑猫伸了个懒腰，呼噜声融进水波里 🐾',
-    '小猫舔了舔爪尖，替你守望着今夜第七艘归舟 🏮',
-    '乌篷舟灯影摇晃，黑猫轻甩尾巴邀你放一盏河灯 ✨'
-  ];
+  const CAT_WHISPERS = currentEffectiveWeather === 'snow'
+    ? [
+        '雪落瓦檐，小猫轻抖毛尖碎雪，替你暖着今晚的灯 ❄️🐾',
+        '大雪夜寒，檐下黑猫缩成毛茸茸的一团打起了呼噜 🐾',
+        '小猫舔了舔爪尖，替你守望着今夜第七艘归舟 🏮'
+      ]
+    : [
+        '檐下黑猫伸了个懒腰，呼噜声融进水波里 🐾',
+        '小猫舔了舔爪尖，替你守望着今夜第七艘归舟 🏮',
+        '乌篷舟灯影摇晃，黑猫轻甩尾巴邀你放一盏河灯 ✨'
+      ];
   catPetPulse = 1.0;
   playCatPurrSound();
   const msg = CAT_WHISPERS[catWhisperIdx % CAT_WHISPERS.length];

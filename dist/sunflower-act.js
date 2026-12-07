@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.js';
+import { applyDynamicSnowShader } from './river-water.js';
 import {
   makeSinglePetalTexture,
   makeSunflowerDiscTexture,
@@ -965,6 +966,7 @@ export function buildSunflowerAct(dpr = 1) {
   let porchLanternPivot = null;
   let doorOpenTarget = 0; // 0 = cozy ajar 15 deg (0.26 rad), 1 = wide open 85 deg (1.48 rad)
   let doorOpenCur = 0;
+  const uMeadowSnow = { value: 1.0 };
 
   function mountSculptedCottage(gltfScene) {
     if (sculptedMounted || !gltfScene) return;
@@ -981,6 +983,30 @@ export function buildSunflowerAct(dpr = 1) {
       }
       if (obj.isMesh && obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          const mName = m?.name || '';
+          if (/CottageSlateRoof/i.test(mName)) {
+            applyDynamicSnowShader(m, uMeadowSnow, {
+              cacheKey: 'cottage-roof',
+              strength: 0.82,
+              maxCover: 0.70,
+              minNy: 0.40,
+              maxNy: 0.84,
+              freq: 1.35,
+              tint: [0.88, 0.84, 0.91]
+            });
+          } else if (/CottageStone/i.test(mName)) {
+            applyDynamicSnowShader(m, uMeadowSnow, {
+              cacheKey: 'cottage-stone',
+              strength: 0.45,
+              maxCover: 0.42,
+              minNy: 0.56,
+              maxNy: 0.90,
+              freq: 1.6,
+              tint: [0.85, 0.82, 0.89]
+            });
+          }
+        });
         const isLuminous = mats.some((m) => (m?.emissiveIntensity || 0) > 0.25 || /glow|lantern|win/i.test(m?.name || obj.name || ''));
         if (isLuminous) bloomTargets.push(obj);
       }
@@ -1167,23 +1193,27 @@ export function buildSunflowerAct(dpr = 1) {
   }
 
   // =========================================================================
-  // 9. SEASONAL SOLAR-TERM WEATHER PARTICLES (firefly / rain / leaves / snow)
+  // 9. SEASONAL SOLAR-TERM WEATHER PARTICLES (3-tier bokeh snow / rain / leaves / firefly)
   // =========================================================================
-  const wCount = 260;
+  const wCount = 420;
   const wPos = new Float32Array(wCount * 3);
   const wPhase = new Float32Array(wCount);
   const wSeed = new Float32Array(wCount);
+  const wLayer = new Float32Array(wCount);
   for (let i = 0; i < wCount; i++) {
     wPos[i * 3] = (rand() - 0.5) * 36.0;
     wPos[i * 3 + 1] = 0.6 + rand() * 12.9;
     wPos[i * 3 + 2] = -17.0 + rand() * 28.0;
     wPhase[i] = rand() * Math.PI * 2.0;
     wSeed[i] = rand();
+    const rL = rand();
+    wLayer[i] = rL < 0.20 ? 1.0 : (rL < 0.62 ? 0.5 : 0.0);
   }
   const wGeo = new THREE.BufferGeometry();
   wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
   wGeo.setAttribute('aPhase', new THREE.BufferAttribute(wPhase, 1));
   wGeo.setAttribute('aSeed', new THREE.BufferAttribute(wSeed, 1));
+  wGeo.setAttribute('aLayer', new THREE.BufferAttribute(wLayer, 1));
   const weatherMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -1197,31 +1227,45 @@ export function buildSunflowerAct(dpr = 1) {
     vertexShader: `
       attribute float aPhase;
       attribute float aSeed;
+      attribute float aLayer;
       varying float vPhase;
       varying float vSeed;
+      varying float vLayer;
+      varying float vFade;
       uniform float uTime;
       uniform float uScale;
       uniform float uMode;
       void main() {
         vPhase = aPhase;
         vSeed = aSeed;
+        vLayer = aLayer;
         vec3 p = position;
-        float speed = mix(0.22, 1.15, step(2.5, uMode));
+        float speed = mix(0.22, 0.72 + aLayer * 0.48 + aSeed * 0.34, step(2.5, uMode));
         if (uMode > 0.5 && uMode < 1.5) speed = 9.6;
-        else if (uMode >= 1.5 && uMode < 2.5) speed = 1.85;
-        float y = 0.6 + mod(p.y - uTime * speed * (0.82 + aSeed * 0.36), 13.0);
-        float swayAmp = (uMode >= 0.5 && uMode < 1.5) ? 0.14 : 1.05;
-        float x = p.x + sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * swayAmp;
-        if (uMode >= 0.5 && uMode < 1.5) {
+        else if (uMode >= 1.5 && uMode < 2.5) speed = 1.65 + aSeed * 0.45;
+        float y = 0.6 + mod(p.y - uTime * speed, 12.9);
+        vFade = smoothstep(0.6, 1.8, y) * smoothstep(13.5, 11.2, y);
+
+        float x = p.x;
+        float z = p.z;
+        if (uMode >= 2.5) {
+          float gust = sin(uTime * 0.42 + p.z * 0.14) * (0.45 + aLayer * 0.55);
+          x += gust + sin(uTime * 0.8 + aPhase + y * 0.35) * (0.55 + aLayer * 0.45) + cos(uTime * 1.5 + aPhase * 1.9) * 0.32;
+          z += cos(uTime * 0.65 + aPhase * 1.3 + y * 0.25) * 0.48;
+        } else if (uMode >= 0.5 && uMode < 1.5) {
           x = -18.0 + mod(p.x - uTime * 1.15 + 18.0, 36.0);
+          z += cos(uTime * 0.55 + aPhase * 1.3) * 0.35;
+        } else {
+          x += sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * 1.05;
+          z += cos(uTime * 0.55 + aPhase * 1.3) * 0.45;
         }
-        float z = p.z + cos(uTime * 0.55 + aPhase * 1.3) * 0.45;
         vec4 mv = modelViewMatrix * vec4(x, y, z, 1.0);
-        float sz = (uMode >= 2.5) ? (36.0 + aSeed * 22.0)
-                 : (uMode >= 1.5) ? (44.0 + aSeed * 24.0)
+        float snowSz = mix(18.0, 62.0, aLayer) + aSeed * 14.0;
+        float sz = (uMode >= 2.5) ? snowSz
+                 : (uMode >= 1.5) ? (42.0 + aSeed * 22.0)
                  : (uMode >= 0.5) ? (38.0 + aSeed * 16.0)
                  : (32.0 + aSeed * 20.0);
-        gl_PointSize = clamp(sz * uScale / max(2.2, -mv.z), 3.0, 18.0);
+        gl_PointSize = clamp(sz * uScale / max(2.2, -mv.z), 2.2, 24.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -1231,6 +1275,8 @@ export function buildSunflowerAct(dpr = 1) {
       uniform float uOpacity;
       varying float vPhase;
       varying float vSeed;
+      varying float vLayer;
+      varying float vFade;
       void main() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         vec3 col = vec3(1.0);
@@ -1238,10 +1284,12 @@ export function buildSunflowerAct(dpr = 1) {
         if (uMode >= 2.5) {
           float d = length(uv);
           if (d > 0.5) discard;
-          float core = exp(-d * d * 24.0);
-          float aura = exp(-d * d * 7.5) * 0.45;
-          col = vec3(0.92, 0.96, 1.0);
-          alpha = (core + aura) * 0.85;
+          float ang = atan(uv.y, uv.x) + vPhase;
+          float crystal = 1.0 + 0.16 * cos(ang * 6.0);
+          float sharp = exp(-d * d * 22.0 * crystal) + exp(-d * d * 8.0) * 0.35;
+          float bokeh = exp(-d * d * 5.8) * 0.58;
+          col = vec3(0.95, 0.92, 0.98);
+          alpha = mix(sharp * 0.78, bokeh, smoothstep(0.35, 1.0, vLayer)) * (0.65 + 0.35 * vSeed);
         } else if (uMode >= 1.5) {
           float ang = vPhase + uTime * (1.2 + vSeed * 0.8);
           float ca = cos(ang), sa = sin(ang);
@@ -1263,7 +1311,7 @@ export function buildSunflowerAct(dpr = 1) {
           col = vec3(1.0, 0.88, 0.42);
           alpha = glow * 0.85;
         }
-        gl_FragColor = vec4(col, alpha * uOpacity);
+        gl_FragColor = vec4(col, alpha * uOpacity * vFade);
         #include <colorspace_fragment>
       }
     `
@@ -1309,6 +1357,8 @@ export function buildSunflowerAct(dpr = 1) {
     fireflyMat.uniforms.uTime.value = elapsed;
     fireflyMat.uniforms.uFireflyBoost.value += (targetFireflyBoost - fireflyMat.uniforms.uFireflyBoost.value) * Math.min(1, dt * 3.0);
     weatherMat.uniforms.uTime.value = prefersReducedMotion ? 0 : elapsed;
+    const snowTarget = currentWeatherMode === 'snow' ? 1.0 : 0.0;
+    uMeadowSnow.value += (snowTarget - uMeadowSnow.value) * Math.min(1, dt * 3.2);
     guideMat.uniforms.uTime.value = elapsed;
 
     // Smooth door opening (0 = cozy 15 deg ajar, 1 = wide 85 deg inward!)
