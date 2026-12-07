@@ -784,20 +784,43 @@ export function addPoemAnnotation(slug, lineIdx, text) {
 }
 
 export const getRiverWishes = () => lsGet('qz-river-wishes', DEFAULT_RIVER_WISHES);
-export function addRiverWish(text) {
-  const clean = text.trim().slice(0, 96);
+export function addRiverWish(text, opts = {}) {
+  const clean = String(text || '').trim().slice(0, 96);
   if (!clean) return getRiverWishes();
   const stamps = ['🏮', '✨', '⛵', '🌙', '🍂', '💧'];
   const wish = {
-    id: 'w-' + Date.now(),
+    id: opts.id || ('w-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5)),
     text: clean,
-    stamp: stamps[Math.floor(Math.random() * stamps.length)],
-    date: '刚刚',
-    cheers: 1
+    stamp: String(opts.stamp || stamps[Math.floor(Math.random() * stamps.length)]).slice(0, 4) || '🏮',
+    date: String(opts.date || '刚刚').slice(0, 24),
+    cheers: Number(opts.cheers) || 1,
+    ...(opts.source ? { source: opts.source } : {})
   };
-  const next = [wish, ...getRiverWishes()].slice(0, 24);
+  const next = [wish, ...getRiverWishes()].slice(0, 36);
   lsSet('qz-river-wishes', next);
   return next;
+}
+
+export function deleteRiverWish(id) {
+  const next = getRiverWishes().filter((w) => w && w.id !== id);
+  lsSet('qz-river-wishes', next);
+  return next;
+}
+
+export function replaceRiverWishes(list) {
+  const sanitized = (Array.isArray(list) ? list : [])
+    .filter((w) => w && typeof w.text === 'string' && w.text.trim())
+    .slice(0, 36)
+    .map((w, idx) => ({
+      id: String(w.id || `w-imp-${Date.now()}-${idx}`),
+      text: String(w.text).trim().slice(0, 96),
+      stamp: String(w.stamp || '🏮').slice(0, 4) || '🏮',
+      date: String(w.date || '云端').slice(0, 24),
+      cheers: Number(w.cheers) || 1,
+      ...(w.source ? { source: String(w.source).slice(0, 16) } : {})
+    }));
+  lsSet('qz-river-wishes', sanitized);
+  return sanitized;
 }
 
 /* ---------- Persistent Darkroom Custom Photos ---------- */
@@ -896,8 +919,12 @@ export function updateCustomPhotoCaption(id, cap) {
   return next;
 }
 
-/* ---------- Daily Desk Note (今日纸签) ---------- */
+/* ---------- Daily Desk Note (今日纸签) & Live-Feed Hydration ---------- */
 const DAILY_NOTE_KEY = 'qz-daily-note-v1';
+const CUSTOM_POEMS_KEY = 'qz-custom-poems-v1';
+let remoteFeedDailyNote = null;
+let remoteFeedExtraPoems = [];
+
 export const DEFAULT_DAILY_NOTE = {
   reading: '《浮生六记》 · 闲情记趣',
   listening: '《有光的地方》 · 单曲循环',
@@ -908,13 +935,15 @@ export const DEFAULT_DAILY_NOTE = {
 
 export function getDailyNote() {
   const saved = lsGet(DAILY_NOTE_KEY, null);
-  if (!saved || typeof saved !== 'object') return { ...DEFAULT_DAILY_NOTE };
+  const base = (saved && typeof saved === 'object')
+    ? saved
+    : (remoteFeedDailyNote && typeof remoteFeedDailyNote === 'object' ? remoteFeedDailyNote : DEFAULT_DAILY_NOTE);
   return {
-    reading: String(saved.reading || DEFAULT_DAILY_NOTE.reading).slice(0, 48),
-    listening: String(saved.listening || DEFAULT_DAILY_NOTE.listening).slice(0, 48),
-    tea: String(saved.tea || DEFAULT_DAILY_NOTE.tea).slice(0, 48),
-    note: String(saved.note || DEFAULT_DAILY_NOTE.note).slice(0, 140),
-    updatedAt: String(saved.updatedAt || DEFAULT_DAILY_NOTE.updatedAt).slice(0, 32)
+    reading: String(base.reading || DEFAULT_DAILY_NOTE.reading).slice(0, 48),
+    listening: String(base.listening || DEFAULT_DAILY_NOTE.listening).slice(0, 48),
+    tea: String(base.tea || DEFAULT_DAILY_NOTE.tea).slice(0, 48),
+    note: String(base.note || DEFAULT_DAILY_NOTE.note).slice(0, 140),
+    updatedAt: String(base.updatedAt || DEFAULT_DAILY_NOTE.updatedAt).slice(0, 32)
   };
 }
 
@@ -931,4 +960,87 @@ export function saveDailyNote(patch = {}) {
   };
   lsSet(DAILY_NOTE_KEY, next);
   return next;
+}
+
+/* ---------- Custom Poems (掌柜新诗上新) ---------- */
+export function getCustomPoems() {
+  const list = lsGet(CUSTOM_POEMS_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function addCustomPoem({ title, place, date, bodyText }) {
+  const cleanTitle = String(title || '').trim().slice(0, 48);
+  const cleanBody = String(bodyText || '').trim();
+  if (!cleanTitle || !cleanBody) return null;
+  const stanzas = cleanBody
+    .split(/\n{2,}/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const item = {
+    id: 'S—新',
+    slug: `poem-custom-${Date.now()}`,
+    title: cleanTitle,
+    place: String(place || '').trim().slice(0, 24),
+    date: String(date || new Date().toISOString().slice(0, 10).replaceAll('-', '.')).trim().slice(0, 24),
+    body: stanzas.length ? stanzas : [cleanBody],
+    isCustom: true
+  };
+  const next = [item, ...getCustomPoems()].slice(0, 32);
+  lsSet(CUSTOM_POEMS_KEY, next);
+  return item;
+}
+
+export function deleteCustomPoem(slug) {
+  const next = getCustomPoems().filter((p) => p && p.slug !== slug);
+  lsSet(CUSTOM_POEMS_KEY, next);
+  return next;
+}
+
+export function getAllPoems() {
+  const merged = [];
+  const seen = new Set();
+  for (const src of [getCustomPoems(), remoteFeedExtraPoems, archive().notes || []]) {
+    for (const item of src) {
+      if (!item || !item.slug || seen.has(item.slug)) continue;
+      seen.add(item.slug);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export function hydrateLiveFeed(feed) {
+  if (!feed || typeof feed !== 'object') return;
+  if (Array.isArray(feed.extraPoems)) {
+    const seen = new Set();
+    remoteFeedExtraPoems = feed.extraPoems.filter((p) => {
+      if (!p || !p.slug || seen.has(p.slug)) return false;
+      seen.add(p.slug);
+      return true;
+    });
+  }
+  if (Array.isArray(feed.wishes) && feed.wishes.length) {
+    const existing = getRiverWishes();
+    const seenId = new Set(existing.map((w) => w.id));
+    const seenText = new Set(existing.map((w) => w.text));
+    const extras = feed.wishes.filter((w) => w && w.text && !seenId.has(w.id) && !seenText.has(w.text));
+    if (extras.length) {
+      const merged = [...existing, ...extras].slice(0, 36);
+      lsSet('qz-river-wishes', merged);
+    }
+  }
+  if (feed.dailyNote && typeof feed.dailyNote === 'object') {
+    remoteFeedDailyNote = feed.dailyNote;
+  }
+}
+
+export function buildLiveFeedPayload(cloudEndpoint = '') {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString().slice(0, 10),
+    cloudEndpoint: String(cloudEndpoint || ''),
+    dailyNote: getDailyNote(),
+    wishes: getRiverWishes(),
+    extraPoems: getCustomPoems()
+  };
 }

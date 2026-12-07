@@ -1,0 +1,15 @@
+name = "qingzhou-sync-worker"
+main = "qingzhou-sync-worker.js"
+compatibility_date = "2026-12-01"
+
+# 一键部署步骤（免费版 Cloudflare Workers + KV 即可运行）：
+# 1. npx wrangler kv:namespace create QZ_STORE
+# 2. 取消下方注释并填入生成的 id：
+# [[kv_namespaces]]
+# binding = "QZ_STORE"
+# id = "YOUR_KV_NAMESPACE_ID"
+#
+# 3. 设置掌柜私密口令：
+#    npx wrangler secret put OWNER_SECRET
+# 4. 部署 Worker：
+#    npx wrangler deploy

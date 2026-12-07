@@ -50,8 +50,12 @@ import {
   playSingularityHumSound,
   getSealsMap,
   togglePoemSeal,
-  getCustomPhotos
+  getCustomPhotos,
+  getAllPoems,
+  hydrateLiveFeed,
+  addRiverWish
 } from './shop-data.js';
+import { fetchLiveFeed, parseIncomingSharedLantern } from './cloud-sync.js';
 import { createShopModals } from './shop-modals.js';
 
 CameraControls.install({ THREE });
@@ -298,7 +302,7 @@ function updateBookMoyanTexture() {
   const ctx = bookCanvas.getContext('2d');
   paintXuanPaperBase(ctx, 1024, 1024);
 
-  const notes = archive().notes || [];
+  const notes = getAllPoems();
   const poem = notes.find((p) => p.slug === state.selectedPoemSlug) || notes[0];
   if (poem) {
     const drawVert = (text, x, yStart, stepY, font, fill) => {
@@ -1977,6 +1981,33 @@ if (loaderEl) {
 setTimeout(() => { ensureSunflowerCottageLoaded().catch(() => {}); }, 20);
 setTimeout(() => { ensureRoomLoaded().catch(() => {}); }, 180);
 
+// Non-blocking Live-Feed Sync + Shared Lantern (?wish=...&stamp=...) Arrival Flow
+(async () => {
+  try {
+    const feedRes = await fetchLiveFeed();
+    window.__qzLiveFeedResult = feedRes;
+    if (feedRes?.feed) {
+      hydrateLiveFeed(feedRes.feed);
+      updateBookMoyanTexture();
+      modals.renderExhibitDeck(true);
+    }
+  } catch { /* ignore */ }
+
+  const incoming = parseIncomingSharedLantern();
+  if (incoming) {
+    try {
+      await ensureRoomLoaded();
+      addRiverWish(incoming.text, { stamp: incoming.stamp, source: 'shared', date: '远客寄来' });
+      await goAct('shop', true);
+      await setRealm('river', true);
+      state.riverWishesOpen = true;
+      spawnWishWithSplash();
+      modals.renderExhibitDeck(true);
+      modals.showToast(`收到远客寄来的一盏莲花河灯：「${incoming.text}」 ✨`);
+    } catch { /* ignore */ }
+  }
+})();
+
 // Clean v4.0 QA / Verification Hooks
 window.__qzGetState = () => ({
   act: state.act,
@@ -2150,6 +2181,8 @@ window.__qzToggleAmbient = (on) => modals.setAmbientEnabled(on);
 window.__qzSetAmbientVolume = (v) => modals.setAmbientVolume(v);
 window.__qzSetWeather = (mode) => modals.applyWeatherMode(mode, true);
 window.__qzOpenDailyNote = () => modals.openDailyNoteDossier(false);
+window.__qzOpenOwnerStudio = (tab = 'content') => modals.openOwnerStudioModal(tab);
+window.__qzGetFeedStatus = () => window.__qzLiveFeedResult || null;
 window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {
   shopControls.rotate(dTheta, dPhi, false);
   shopControls.update(0.05);

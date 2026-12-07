@@ -28,10 +28,30 @@ import {
   addPoemAnnotation,
   getRiverWishes,
   addRiverWish,
+  deleteRiverWish,
+  replaceRiverWishes,
   getCustomPhotos,
   addCustomPhotos,
-  deleteCustomPhoto
+  deleteCustomPhoto,
+  getAllPoems,
+  getCustomPoems,
+  addCustomPoem,
+  deleteCustomPoem,
+  hydrateLiveFeed,
+  buildLiveFeedPayload
 } from './shop-data.js';
+import {
+  getCloudEndpoint,
+  setCloudEndpoint,
+  getGitHubPublishConfig,
+  saveGitHubPublishConfig,
+  submitWishToCloud,
+  testCloudEndpoint,
+  buildSharedLanternUrl,
+  publishFeedToGitHub,
+  exportFeedSnapshot,
+  parseImportedFeedJson
+} from './cloud-sync.js';
 import { getExhibitById } from './room-act.js';
 
 export function createShopModals(ctx) {
@@ -363,7 +383,7 @@ export function createShopModals(ctx) {
   }
 
   function openPoemDossier(slug) {
-    const notes = archive().notes || [];
+    const notes = getAllPoems();
     const p = notes.find((x) => x.slug === slug) || notes[0];
     if (!p) return;
     state.selectedPoemSlug = p.slug;
@@ -481,7 +501,7 @@ export function createShopModals(ctx) {
     const html = `
       <div class="chronicle-stats" role="list" aria-label="杂货铺历次营建总览">
         <div class="chronicle-stat" role="listitem">
-          <strong>58 次</strong>
+          <strong>59 次</strong>
           <span>累计营建与修缮</span>
         </div>
         <div class="chronicle-stat" role="listitem">
@@ -494,7 +514,7 @@ export function createShopModals(ctx) {
         </div>
       </div>
 
-      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>58 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
+      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>59 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
 
       <ul>
         <li><strong>序幕 · 暮色星野向日葵花海</strong>：无尽暮色山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
@@ -537,15 +557,20 @@ export function createShopModals(ctx) {
         <li class="chronicle-item">
           <div class="chronicle-item-head">
             <strong class="chronicle-era">第五纪 · 光影质感与细节终雕</strong>
-            <span class="chronicle-badge">11 次修缮</span>
+            <span class="chronicle-badge">12 次修缮</span>
           </div>
-          <p>重铸掌中黑洞与全屋光线引力弯曲、细雕莲花河灯与绕舟水路、补全南海诸岛鎏金附框；随后进一步充实了随节气变幻的时令天象、案头今日纸签、廿二城与暗房诗卷的记忆联结，以及更丰盈立体的五境空间声景、来客纪念笺与本卷店志。</p>
+          <p>重铸掌中黑洞与全屋光线引力弯曲、细雕莲花河灯与绕舟水路、补全南海诸岛鎏金附框；随后进一步充实了随节气变幻的时令天象、案头今日纸签、廿二城与暗房诗卷的记忆联结、远客带灯赴约、掌柜私房随手上新与轻云端同步，以及更丰盈立体的五境空间声景、来客纪念笺与本卷店志。</p>
         </li>
       </ol>
 
       <p style="color:var(--ink-muted);">快捷键提示：在奇珍屋中按 <code>1 / 2 / 3 / 4</code> 或轻点罗盘中心铜盘，即可依序游历四境。原版独立平面档案完整保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>。</p>
+      <div class="chronicle-owner-bar">
+        <span class="keepsake-hint">店主入口 · 可随时添写新诗、整理河灯并一键发布至全网</span>
+        <button type="button" class="hud-btn" id="btn-open-owner-studio">掌柜私房 · 上新与同步 ⚙</button>
+      </div>
     `;
     openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺 · 店志纪事', html);
+    document.getElementById('btn-open-owner-studio')?.addEventListener('click', () => openOwnerStudioModal('content'));
   }
 
   /* ---------- 「清舟来客笺」Offscreen Xuan-Paper Card Generator ---------- */
@@ -825,7 +850,7 @@ export function createShopModals(ctx) {
     const term = getSolarTerm();
 
     if (kind === 'moyan') {
-      const notes = archive().notes || [];
+      const notes = getAllPoems();
       const cur = notes.find((p) => p.slug === state.selectedPoemSlug) || notes[0];
       title = `《${cur?.title || '墨盐'}》`;
       metaLine = `${cur?.id || ''} · ${cur?.date || ''}${cur?.place ? ` · ${cur.place}` : ''}`;
@@ -912,6 +937,232 @@ export function createShopModals(ctx) {
       showToast('今日纸签已落墨归案 ✨');
       openDailyNoteDossier(false);
     });
+  }
+
+  /* ---------- 「掌柜私房」Owner Studio (新诗上新 / 河灯整理 / 轻云端与直推发布) ---------- */
+  function openOwnerStudioModal(activeTab = 'content') {
+    const customPoems = getCustomPoems();
+    const wishes = getRiverWishes();
+    const cloudUrl = getCloudEndpoint();
+    const ghCfg = getGitHubPublishConfig();
+
+    const tabsHtml = `
+      <div class="owner-tabs" role="tablist" aria-label="掌柜私房功能页">
+        <button type="button" class="owner-tab${activeTab === 'content' ? ' is-active' : ''}" data-owner-tab="content" role="tab" aria-selected="${activeTab === 'content'}">✍ 案头与新诗</button>
+        <button type="button" class="owner-tab${activeTab === 'wishes' ? ' is-active' : ''}" data-owner-tab="wishes" role="tab" aria-selected="${activeTab === 'wishes'}">🏮 河灯审核与云端</button>
+        <button type="button" class="owner-tab${activeTab === 'publish' ? ' is-active' : ''}" data-owner-tab="publish" role="tab" aria-selected="${activeTab === 'publish'}">☁ 全网发布与备份</button>
+      </div>
+    `;
+
+    let tabBody = '';
+    if (activeTab === 'content') {
+      tabBody = `
+        <div class="owner-section">
+          <h4>案头今日纸签</h4>
+          <p class="keepsake-hint" style="text-align:left;margin-bottom:8px;">快速改写书案一角的在读、伴读与随笔。</p>
+          <button type="button" class="hud-btn hud-btn-primary" id="owner-open-daily-edit">打开案头今日纸签编辑 ✍</button>
+        </div>
+        <div class="owner-section">
+          <h4>为《墨盐》添写新诗</h4>
+          <form class="owner-form" id="owner-poem-form">
+            <div class="owner-form-row">
+              <label>诗题<input type="text" id="op-title" maxlength="48" placeholder="例如：冬夜煮雪" required /></label>
+              <label>关联城市（选填）<input type="text" id="op-place" maxlength="24" list="owner-city-list" placeholder="如：杭州 / 上海 / 苏州" /></label>
+              <label>日期（选填）<input type="text" id="op-date" maxlength="24" placeholder="2026.12.07" /></label>
+            </div>
+            <datalist id="owner-city-list">
+              ${PLACES_22.map((c) => `<option value="${esc(c.name)}"></option>`).join('')}
+            </datalist>
+            <label>诗作正文（空行分隔段落）<textarea id="op-body" rows="4" placeholder="雪落孤山夜未央，一舟灯火照清霜。" required></textarea></label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="hud-btn hud-btn-primary">收录进《墨盐》并绘入书案 ✨</button>
+            </div>
+          </form>
+          ${customPoems.length ? `
+            <div class="owner-list" aria-label="已添新诗列表">
+              ${customPoems.map((p) => `
+                <div class="owner-row">
+                  <div class="owner-row-meta">
+                    <strong>《${esc(p.title)}》</strong>
+                    <span>${esc(p.place || '随记')} · ${esc(p.date || '')}</span>
+                  </div>
+                  <button type="button" class="owner-danger-btn" data-del-poem="${esc(p.slug)}">移除</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="keepsake-hint" style="text-align:left;margin-top:8px;">暂未添写自定新诗。</p>'}
+        </div>
+      `;
+    } else if (activeTab === 'wishes') {
+      tabBody = `
+        <div class="owner-section">
+          <h4>夜河灯笺整理（共 ${wishes.length} 盏）</h4>
+          <div class="owner-list" aria-label="河灯寄语审核列表">
+            ${wishes.map((w) => `
+              <div class="owner-row">
+                <div class="owner-row-meta">
+                  <strong>${esc(w.stamp || '🏮')} ${esc(w.text)}</strong>
+                  <span>${esc(w.date || '')}${w.source ? ` · ${esc(w.source)}` : ''}</span>
+                </div>
+                <button type="button" class="owner-danger-btn" data-del-wish="${esc(w.id)}">撤下</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="owner-section">
+          <h4>可选 · Cloudflare Worker 跨设备云端节点</h4>
+          <p class="keepsake-hint" style="text-align:left;margin-bottom:8px;">填入已部署的 <code>worker/qingzhou-sync-worker.js</code> 地址后，每位访客放出的河灯即可实时漂进所有人夜河。</p>
+          <div class="owner-form">
+            <label>Worker 接口地址<input type="url" id="owner-cloud-url" placeholder="https://qingzhou-sync-worker.yourname.workers.dev" value="${esc(cloudUrl)}" /></label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="hud-btn hud-btn-primary" id="btn-save-cloud-url">保存地址</button>
+              <button type="button" class="hud-btn" id="btn-test-cloud-url">测试连通性</button>
+            </div>
+            <div class="owner-status-line" id="owner-cloud-status"></div>
+          </div>
+        </div>
+      `;
+    } else {
+      tabBody = `
+        <div class="owner-section">
+          <h4>直推更新线上 GitHub 仓库（assets/live-feed.json）</h4>
+          <p class="keepsake-hint" style="text-align:left;margin-bottom:8px;">填写具备仓库 Contents 写权限的 Fine-grained Token 后，可直接发布新诗、今日纸签与河灯精选并同步至 dist，零命令行触发自动更新。</p>
+          <div class="owner-form">
+            <div class="owner-form-row">
+              <label>Owner<input type="text" id="gh-owner" value="${esc(ghCfg.owner)}" /></label>
+              <label>Repo<input type="text" id="gh-repo" value="${esc(ghCfg.repo)}" /></label>
+              <label>Branch<input type="text" id="gh-branch" value="${esc(ghCfg.branch)}" /></label>
+            </div>
+            <label>GitHub Personal Access Token（仅存本地浏览器）<input type="password" id="gh-token" value="${esc(ghCfg.token)}" placeholder="github_pat_..." /></label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="hud-btn hud-btn-primary" id="btn-gh-publish">一键推送 live-feed.json 至线上 ☁</button>
+            </div>
+            <div class="owner-status-line" id="owner-gh-status"></div>
+          </div>
+        </div>
+        <div class="owner-section">
+          <h4>离线快照备份与导入（live-feed.json）</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="hud-btn" id="btn-export-feed">导出全量快照 JSON ↓</button>
+            <button type="button" class="hud-btn" id="btn-import-feed">导入恢复快照 JSON ↑</button>
+            <input type="file" id="owner-import-input" accept="application/json,.json" hidden />
+          </div>
+          <div class="owner-status-line" id="owner-snapshot-status"></div>
+        </div>
+      `;
+    }
+
+    openDossier('OWNER STUDIO · 掌柜私房', '掌柜私房 · 内容上新与云端同步', `${tabsHtml}${tabBody}`);
+    playWoodTapSound();
+
+    document.querySelectorAll('[data-owner-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => openOwnerStudioModal(btn.dataset.ownerTab));
+    });
+
+    if (activeTab === 'content') {
+      document.getElementById('owner-open-daily-edit')?.addEventListener('click', () => openDailyNoteDossier(true));
+      document.getElementById('owner-poem-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const item = addCustomPoem({
+          title: document.getElementById('op-title')?.value,
+          place: document.getElementById('op-place')?.value,
+          date: document.getElementById('op-date')?.value,
+          bodyText: document.getElementById('op-body')?.value
+        });
+        if (!item) return;
+        state.selectedPoemSlug = item.slug;
+        onUpdateBookMoyan?.();
+        renderExhibitDeck(true);
+        playChimeSound();
+        showToast(`新诗《${item.title}》已收录并绘入宣纸 ✨`);
+        openOwnerStudioModal('content');
+      });
+      document.querySelectorAll('[data-del-poem]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          deleteCustomPoem(btn.dataset.delPoem);
+          onUpdateBookMoyan?.();
+          renderExhibitDeck(true);
+          playWoodTapSound();
+          openOwnerStudioModal('content');
+        });
+      });
+    } else if (activeTab === 'wishes') {
+      document.querySelectorAll('[data-del-wish]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          deleteRiverWish(btn.dataset.delWish);
+          renderExhibitDeck(true);
+          playWoodTapSound();
+          openOwnerStudioModal('wishes');
+        });
+      });
+      document.getElementById('btn-save-cloud-url')?.addEventListener('click', () => {
+        const val = document.getElementById('owner-cloud-url')?.value || '';
+        const saved = setCloudEndpoint(val);
+        const stEl = document.getElementById('owner-cloud-status');
+        if (stEl) stEl.textContent = saved ? `已保存接口：${saved}` : '已清空云端接口（回退至本地与静态数据源）';
+        playWoodTapSound();
+      });
+      document.getElementById('btn-test-cloud-url')?.addEventListener('click', async () => {
+        const val = document.getElementById('owner-cloud-url')?.value || '';
+        const stEl = document.getElementById('owner-cloud-status');
+        if (stEl) stEl.textContent = '正在探测云端节点…';
+        const res = await testCloudEndpoint(val);
+        if (stEl) {
+          stEl.textContent = res.ok ? `连通正常 ✓ · 云端现存 ${res.count} 盏河灯` : `连接失败：${res.error}`;
+        }
+      });
+    } else {
+      document.getElementById('btn-gh-publish')?.addEventListener('click', async () => {
+        const cfg = saveGitHubPublishConfig({
+          owner: document.getElementById('gh-owner')?.value,
+          repo: document.getElementById('gh-repo')?.value,
+          branch: document.getElementById('gh-branch')?.value,
+          token: document.getElementById('gh-token')?.value
+        });
+        const stEl = document.getElementById('owner-gh-status');
+        if (stEl) stEl.textContent = '正在推送 assets/live-feed.json 与 dist/assets/live-feed.json…';
+        try {
+          const payload = buildLiveFeedPayload(getCloudEndpoint());
+          const res = await publishFeedToGitHub(payload, cfg);
+          if (stEl) stEl.textContent = `发布成功 ✓（${res.updatedAt}），Pages 将在数十秒内自动更新`;
+          playChimeSound();
+        } catch (err) {
+          if (stEl) stEl.textContent = `发布失败：${err?.message || '请检查仓库权限与口令'}`;
+        }
+      });
+      document.getElementById('btn-export-feed')?.addEventListener('click', () => {
+        exportFeedSnapshot(buildLiveFeedPayload(getCloudEndpoint()));
+        const stEl = document.getElementById('owner-snapshot-status');
+        if (stEl) stEl.textContent = '已生成并下载 live-feed.json 快照 ✓';
+        playWoodTapSound();
+      });
+      const impInp = document.getElementById('owner-import-input');
+      document.getElementById('btn-import-feed')?.addEventListener('click', () => impInp?.click());
+      impInp?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = parseImportedFeedJson(reader.result);
+            if (parsed.cloudEndpoint) setCloudEndpoint(parsed.cloudEndpoint);
+            if (parsed.dailyNote) saveDailyNote(parsed.dailyNote);
+            if (parsed.wishes?.length) replaceRiverWishes(parsed.wishes);
+            hydrateLiveFeed(parsed);
+            onUpdateBookMoyan?.();
+            renderExhibitDeck(true);
+            playChimeSound();
+            const stEl = document.getElementById('owner-snapshot-status');
+            if (stEl) stEl.textContent = `已恢复快照（${parsed.wishes.length} 盏河灯，${parsed.extraPoems.length} 篇新诗） ✓`;
+          } catch (err) {
+            const stEl = document.getElementById('owner-snapshot-status');
+            if (stEl) stEl.textContent = `导入失败：${err?.message || '格式错误'}`;
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
   }
 
   /* ---------- Soundscape & Ambient Realm Crossfade & Weather Controller ---------- */
@@ -1215,7 +1466,7 @@ export function createShopModals(ctx) {
     }
 
     if (ex.id === 'moyan') {
-      const notes = archive().notes || [];
+      const notes = getAllPoems();
       const cur = notes.find((p) => p.slug === state.selectedPoemSlug) || notes[0];
       const sealed = !!getSealsMap()[cur?.slug];
       const excerpt = (cur?.body?.[0] || '').split('\n').slice(0, 4).join('\n');
@@ -1330,7 +1581,7 @@ export function createShopModals(ctx) {
       }
 
       // Cross-link 2: Resolve Poem in 《墨盐》
-      const notes = archive().notes || [];
+      const notes = getAllPoems();
       const directPoems = notes.filter((n) => n.place === city.name);
       const fallbackCity = mem.nearPoemCity || '上海';
       const linkedPoem = directPoems[0] || notes.find((n) => n.place === fallbackCity) || notes[0];
@@ -1417,6 +1668,7 @@ export function createShopModals(ctx) {
         </form>
         <div class="deck-actions">
           <button type="button" class="hud-btn" id="btn-river-keepsake">生成来客笺 ✨</button>
+          <button type="button" class="hud-btn" id="btn-share-lantern">邀友同看此灯 🔗</button>
         </div>
         <div class="deck-drawer${drawerOpen ? ' is-open' : ''}">
           <button type="button" class="deck-drawer-toggle" id="btn-river-wishes-drawer" aria-expanded="${drawerOpen}">
@@ -1430,7 +1682,7 @@ export function createShopModals(ctx) {
                   <span class="wish-stamp">${esc(w.stamp || '🏮')}</span>
                   <div class="wish-text">
                     <p>${esc(w.text)}</p>
-                    <span>${esc(w.date || '')}</span>
+                    <span>${esc(w.date || '')}${w.source === 'shared' ? '<em class="wish-source-badge">远客</em>' : (w.source === 'cloud' ? '<em class="wish-source-badge">云端</em>' : '')}</span>
                   </div>
                 </div>
               `).join('')}
@@ -1450,14 +1702,30 @@ export function createShopModals(ctx) {
           showToast('请先写下一句想放进夜河的话 ✨');
           return;
         }
-        addRiverWish(inp.value);
+        const updated = addRiverWish(inp.value);
+        const latestWish = updated[0];
         state.riverWishesOpen = true;
         playWaterSplashSound();
         onSpawnWishLantern?.();
         showToast('一盏莲花河灯已轻落江南夜河 ✨');
         renderExhibitDeck(true);
+        if (latestWish) {
+          submitWishToCloud(latestWish).catch(() => {});
+        }
       });
       body.querySelector('#btn-river-keepsake')?.addEventListener('click', () => openKeepsakeModal('river'));
+      body.querySelector('#btn-share-lantern')?.addEventListener('click', async () => {
+        const latest = getRiverWishes()[0];
+        const shareUrl = buildSharedLanternUrl(latest);
+        window.__qzLastSharedLanternUrl = shareUrl;
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(shareUrl);
+          showToast('已复制「带灯赴约」链接，朋友点开即亮起此灯 🔗');
+        } catch {
+          showToast('已生成邀友赴约链接 🔗');
+        }
+        playChimeSound();
+      });
     }
   }
 
@@ -1519,6 +1787,12 @@ export function createShopModals(ctx) {
 
     initSoundDock();
     initWeatherControl();
+    window.addEventListener('keydown', (e) => {
+      if (e.shiftKey && e.altKey && (e.key === 'O' || e.key === 'o')) {
+        e.preventDefault();
+        openOwnerStudioModal('content');
+      }
+    });
   }
 
   return {
@@ -1535,6 +1809,7 @@ export function createShopModals(ctx) {
     openAboutDossier,
     openKeepsakeModal,
     openDailyNoteDossier,
+    openOwnerStudioModal,
     applyWeatherMode,
     syncSoundscapeScene,
     setAmbientEnabled,

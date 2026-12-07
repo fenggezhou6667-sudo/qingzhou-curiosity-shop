@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-07",
+  "cloudEndpoint": "",
+  "dailyNote": {
+    "reading": "《浮生六记》 · 闲情记趣",
+    "listening": "《有光的地方》 · 单曲循环",
+    "tea": "焙火乌龙 · 微温半盏",
+    "note": "雪意将至，案头留一盏暖灯，待远客推门听风。",
+    "updatedAt": "店主手书"
+  },
+  "wishes": [
+    {
+      "id": "w-1",
+      "text": "在暮色向日葵花海的小木屋前看了一会萤火虫，很治愈",
+      "stamp": "🌻",
+      "date": "昨夜",
+      "cheers": 18,
+      "source": "public"
+    },
+    {
+      "id": "w-2",
+      "text": "今天下定决心换座城市生活，愿顺水行舟",
+      "stamp": "⛵",
+      "date": "2天前",
+      "cheers": 24,
+      "source": "public"
+    },
+    {
+      "id": "w-3",
+      "text": "偷偷摸了摸屋檐上打呼噜的小猫，爪爪好软",
+      "stamp": "🐾",
+      "date": "3天前",
+      "cheers": 36,
+      "source": "public"
+    },
+    {
+      "id": "w-4",
+      "text": "夜深了，来光河边散散心。愿所有人都能睡个好觉",
+      "stamp": "🌙",
+      "date": "4天前",
+      "cheers": 42,
+      "source": "public"
+    },
+    {
+      "id": "w-5",
+      "text": "掌柜的，上一壶热龙井，今日摸鱼无罪",
+      "stamp": "🍵",
+      "date": "5天前",
+      "cheers": 15,
+      "source": "public"
+    },
+    {
+      "id": "w-6",
+      "text": "在《墨檐》里读到了乡愁。倚山水暖风走过",
+      "stamp": "🏮",
+      "date": "6天前",
+      "cheers": 29,
+      "source": "public"
+    }
+  ],
+  "extraPoems": []
+}
