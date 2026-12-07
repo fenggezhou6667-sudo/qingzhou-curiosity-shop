@@ -37,7 +37,21 @@
       </button>
       <div class="brand-titles">
         <div class="brand-name">清舟的杂货铺 <span class="brand-badge" id="hud-act-badge">ACT I · 暮色花海</span></div>
-        <div class="brand-solar" id="hud-solar-term">节气读取中…</div>
+        <button type="button" class="brand-solar brand-solar-btn" id="hud-solar-term" aria-expanded="false" aria-controls="weather-popover" title="点击切换时令天象">节气读取中…</button>
+      </div>
+      <div id="weather-popover" class="weather-popover" hidden role="dialog" aria-label="时令天象调节">
+        <div class="weather-pop-head">
+          <span>时令与天象</span>
+          <button type="button" id="weather-pop-close" aria-label="关闭天象面板">×</button>
+        </div>
+        <div class="weather-pop-meta" id="weather-meta-text"></div>
+        <div class="weather-pop-grid">
+          <button type="button" class="chip-btn is-active" data-weather="auto">✦ 随节气</button>
+          <button type="button" class="chip-btn" data-weather="snow">❄ 飞雪</button>
+          <button type="button" class="chip-btn" data-weather="rain">🌧 烟雨</button>
+          <button type="button" class="chip-btn" data-weather="firefly">✨ 流萤</button>
+          <button type="button" class="chip-btn" data-weather="leaves">🍂 落叶</button>
+        </div>
       </div>
     </div>
 
@@ -69,11 +83,16 @@
             <span class="dock-ambient-label" id="dock-ambient-label">分境环境声 · 花海晚风</span>
             <button type="button" class="chip-btn" id="dock-ambient-toggle" aria-pressed="false">已关闭</button>
           </div>
+          <div class="dock-ambient-vol-row">
+            <span class="dock-vol-icon" aria-hidden="true">🔊</span>
+            <input type="range" id="dock-ambient-vol" min="0" max="100" value="80" aria-label="环境声音量" />
+            <span class="dock-vol-val" id="dock-ambient-vol-val">80%</span>
+          </div>
         </div>
         <audio id="dock-audio" preload="none" src="./assets/where-the-light-settles.mp3"></audio>
       </div>
 
-      <button type="button" class="hud-btn hud-btn-chronicle" id="btn-top-chronicle" aria-haspopup="dialog" aria-controls="dossier-modal" title="查看清舟杂货铺历次修缮纪事">店志 <span class="chronicle-count">57次修缮</span></button>
+      <button type="button" class="hud-btn hud-btn-chronicle" id="btn-top-chronicle" aria-haspopup="dialog" aria-controls="dossier-modal" title="查看清舟杂货铺历次修缮纪事">店志 <span class="chronicle-count">58次修缮</span></button>
       <button type="button" class="hud-btn hud-btn-light" id="btn-atlas-open" aria-haspopup="dialog" aria-controls="ink-atlas" aria-expanded="false" title="开启清舟卷目">卷目</button>
       <a class="hud-btn hud-btn-ghost" id="hud-archive-link" href="./archive.html" title="切回原始独立平面档案">原版站点 ↗</a>
     </div>
@@ -94,6 +113,7 @@
       <button type="button" class="study-chip" data-study="photo">摄影暗箱</button>
       <button type="button" class="study-chip" data-study="moyan">墨盐诗卷</button>
       <button type="button" class="study-chip" data-study="lab">植物标本</button>
+      <button type="button" class="study-chip study-chip-note" id="btn-daily-note-chip" title="翻阅或题写案头今日纸签">今日纸签</button>
     </div>
 
     <div class="exhibit-dock-row compass-dock-row">

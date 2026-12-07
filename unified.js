@@ -40,6 +40,8 @@ import {
   clamp,
   archive,
   updateSolarTermHUD,
+  resolveEffectiveWeather,
+  getSavedWeatherMode,
   playChimeSound,
   playWoodTapSound,
   playBrassDialSound,
@@ -793,6 +795,10 @@ const modals = createShopModals({
   onTriggerSealStamp: () => roomAct.triggerSealStamp(),
   onTriggerSingularityPulse: () => roomAct.triggerSingularityPulse(),
   onCustomPhotosChanged: (photos) => applyLightboxPhotoTextures(photos),
+  onWeatherChanged: (eff) => {
+    sunflowerAct.setWeather?.(eff);
+    roomAct.setWeather?.(eff);
+  },
   onSetSingularityDoppler: (enabled) => {
     state.singularityDoppler = Boolean(enabled);
     roomAct.setSingularityDoppler?.(state.singularityDoppler);
@@ -1941,7 +1947,11 @@ window.addEventListener('resize', () => {
   bhBgRT.setSize(Math.max(256, Math.round(w * dpr)), Math.max(256, Math.round(h * dpr)));
 });
 
-updateSolarTermHUD();
+const initialWeather = resolveEffectiveWeather(getSavedWeatherMode());
+updateSolarTermHUD(initialWeather);
+sunflowerAct.setWeather?.(initialWeather);
+roomAct.setWeather?.(initialWeather);
+modals.applyWeatherMode?.(getSavedWeatherMode(), true);
 modals.bindModalEvents();
 bindHudControls();
 
@@ -2137,6 +2147,9 @@ window.__qzStepRiverSim = (seconds = 1.0, steps = 30) => {
 };
 window.__qzOpenKeepsake = (kind = 'river') => modals.openKeepsakeModal(kind);
 window.__qzToggleAmbient = (on) => modals.setAmbientEnabled(on);
+window.__qzSetAmbientVolume = (v) => modals.setAmbientVolume(v);
+window.__qzSetWeather = (mode) => modals.applyWeatherMode(mode, true);
+window.__qzOpenDailyNote = () => modals.openDailyNoteDossier(false);
 window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {
   shopControls.rotate(dTheta, dPhi, false);
   shopControls.update(0.05);

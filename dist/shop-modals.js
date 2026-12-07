@@ -9,6 +9,15 @@ import {
   imgSrc,
   ensureSfx,
   getSolarTerm,
+  WEATHER_MODES,
+  resolveEffectiveWeather,
+  getChineseShichen,
+  getSavedWeatherMode,
+  saveWeatherMode,
+  updateSolarTermHUD,
+  playCityAmbiencePreview,
+  getDailyNote,
+  saveDailyNote,
   playChimeSound,
   playWoodTapSound,
   playWaterSplashSound,
@@ -36,7 +45,8 @@ export function createShopModals(ctx) {
     onFocusExhibit,
     onSelectCity,
     onSelectAtlasRegion,
-    onCustomPhotosChanged
+    onCustomPhotosChanged,
+    onWeatherChanged
   } = ctx;
 
   /* ---------- Toast ---------- */
@@ -471,7 +481,7 @@ export function createShopModals(ctx) {
     const html = `
       <div class="chronicle-stats" role="list" aria-label="杂货铺历次营建总览">
         <div class="chronicle-stat" role="listitem">
-          <strong>57 次</strong>
+          <strong>58 次</strong>
           <span>累计营建与修缮</span>
         </div>
         <div class="chronicle-stat" role="listitem">
@@ -484,7 +494,7 @@ export function createShopModals(ctx) {
         </div>
       </div>
 
-      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>57 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
+      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>58 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
 
       <ul>
         <li><strong>序幕 · 暮色星野向日葵花海</strong>：无尽暮色山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
@@ -527,9 +537,9 @@ export function createShopModals(ctx) {
         <li class="chronicle-item">
           <div class="chronicle-item-head">
             <strong class="chronicle-era">第五纪 · 光影质感与细节终雕</strong>
-            <span class="chronicle-badge">10 次修缮</span>
+            <span class="chronicle-badge">11 次修缮</span>
           </div>
-          <p>重铸掌中黑洞与全屋光线引力弯曲、细雕莲花河灯与绕舟水路、补全南海诸岛鎏金附框与分境环境声景，并开放暗房自摄底片、来客纪念笺与本卷店志。</p>
+          <p>重铸掌中黑洞与全屋光线引力弯曲、细雕莲花河灯与绕舟水路、补全南海诸岛鎏金附框；随后进一步充实了随节气变幻的时令天象、案头今日纸签、廿二城与暗房诗卷的记忆联结，以及更丰盈立体的五境空间声景、来客纪念笺与本卷店志。</p>
         </li>
       </ol>
 
@@ -846,22 +856,86 @@ export function createShopModals(ctx) {
     playChimeSound();
   }
 
-  /* ---------- Soundscape & Ambient Realm Crossfade Controller ---------- */
+  /* ---------- 案头「今日纸签」弹窗与题写 ---------- */
+  function openDailyNoteDossier(editOpen = false) {
+    const note = getDailyNote();
+    const term = getSolarTerm();
+    const shichen = getChineseShichen();
+    const html = `
+      <div class="daily-note-paper">
+        <div class="daily-note-head">
+          <span>${esc(term.name)} · ${esc(shichen.name)}（${esc(shichen.desc)}）</span>
+          <span>${esc(note.updatedAt)}</span>
+        </div>
+        <div class="daily-note-grid">
+          <div class="daily-note-cell"><span>案头在读</span><strong>${esc(note.reading)}</strong></div>
+          <div class="daily-note-cell"><span>留声伴读</span><strong>${esc(note.listening)}</strong></div>
+          <div class="daily-note-cell"><span>今盏闲茶</span><strong>${esc(note.tea)}</strong></div>
+        </div>
+        <blockquote class="daily-note-quote">${esc(note.note)}</blockquote>
+      </div>
+      <div class="daily-note-actions">
+        <button type="button" class="hud-btn hud-btn-primary" id="btn-toggle-daily-edit">${editOpen ? '收起题签笔墨' : '提笔改签 ✍'}</button>
+        <span class="keepsake-hint">保存在本地浏览器，推门再来时仍安放于案头。</span>
+      </div>
+      <form class="daily-note-form" id="daily-note-form" ${editOpen ? '' : 'hidden'}>
+        <label>案头在读<input type="text" id="dn-reading" maxlength="48" value="${esc(note.reading)}" /></label>
+        <label>留声伴读<input type="text" id="dn-listening" maxlength="48" value="${esc(note.listening)}" /></label>
+        <label>今盏闲茶<input type="text" id="dn-tea" maxlength="48" value="${esc(note.tea)}" /></label>
+        <label>手书随笔<textarea id="dn-note" rows="2" maxlength="140">${esc(note.note)}</textarea></label>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="submit" class="hud-btn hud-btn-primary" id="btn-save-daily-note">落墨存签 ✓</button>
+        </div>
+      </form>
+    `;
+    openDossier('DESK NOTE · 案头今日纸签', '案头今日纸签 · 店主随笔', html);
+    playWoodTapSound();
+
+    const toggleBtn = document.getElementById('btn-toggle-daily-edit');
+    const formEl = document.getElementById('daily-note-form');
+    toggleBtn?.addEventListener('click', () => {
+      if (!formEl) return;
+      const nextOpen = formEl.hidden;
+      formEl.hidden = !nextOpen;
+      toggleBtn.textContent = nextOpen ? '收起题签笔墨' : '提笔改签 ✍';
+      if (nextOpen) document.getElementById('dn-reading')?.focus();
+    });
+    formEl?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveDailyNote({
+        reading: document.getElementById('dn-reading')?.value,
+        listening: document.getElementById('dn-listening')?.value,
+        tea: document.getElementById('dn-tea')?.value,
+        note: document.getElementById('dn-note')?.value
+      });
+      playChimeSound();
+      showToast('今日纸签已落墨归案 ✨');
+      openDailyNoteDossier(false);
+    });
+  }
+
+  /* ---------- Soundscape & Ambient Realm Crossfade & Weather Controller ---------- */
   const realmSoundscape = createRealmSoundscape();
   let lastSceneAct = 'meadow';
   let lastSceneRealm = 'study';
+  let curWeatherMode = getSavedWeatherMode();
 
   function refreshAmbientUI() {
     const labelEl = document.getElementById('dock-ambient-label');
     const toggleBtn = document.getElementById('dock-ambient-toggle');
+    const volSlider = document.getElementById('dock-ambient-vol');
+    const volVal = document.getElementById('dock-ambient-vol-val');
     const label = realmSoundscape.getSceneLabel();
     const on = realmSoundscape.isEnabled();
+    const pct = Math.round(realmSoundscape.getVolume() * 100);
     if (labelEl) labelEl.textContent = `分境环境声 · ${label}`;
     if (toggleBtn) {
       toggleBtn.textContent = on ? '已开启 ♪' : '已关闭';
       toggleBtn.classList.toggle('is-active', on);
       toggleBtn.setAttribute('aria-pressed', String(on));
     }
+    if (volSlider) volSlider.value = String(pct);
+    if (volVal) volVal.textContent = `${pct}%`;
   }
 
   function syncSoundscapeScene(act, realm) {
@@ -878,6 +952,75 @@ export function createShopModals(ctx) {
     return actual;
   }
 
+  function setAmbientVolume(v) {
+    const num = Number(v);
+    const norm = num > 1 ? num / 100 : num;
+    const actual = realmSoundscape.setVolume(norm);
+    refreshAmbientUI();
+    return actual;
+  }
+
+  function renderWeatherPopover() {
+    const pop = document.getElementById('weather-popover');
+    const meta = document.getElementById('weather-meta-text');
+    if (!pop) return;
+    const term = getSolarTerm();
+    const shichen = getChineseShichen();
+    const eff = resolveEffectiveWeather(curWeatherMode);
+    const effMeta = WEATHER_MODES[eff] || WEATHER_MODES.firefly;
+    if (meta) {
+      meta.textContent = `${term.name} · 三候「${term.pentad}」 · ${shichen.name}（${shichen.desc}） · 当前呈景：${effMeta.icon}${effMeta.label}`;
+    }
+    pop.querySelectorAll('[data-weather]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.weather === curWeatherMode);
+    });
+  }
+
+  function applyWeatherMode(mode = 'auto', quiet = false) {
+    curWeatherMode = saveWeatherMode(mode);
+    const eff = resolveEffectiveWeather(curWeatherMode);
+    updateSolarTermHUD(eff);
+    realmSoundscape.setWeather?.(eff);
+    onWeatherChanged?.(eff, curWeatherMode);
+    renderWeatherPopover();
+    if (!quiet) {
+      const term = getSolarTerm();
+      const wMeta = WEATHER_MODES[eff] || WEATHER_MODES.firefly;
+      showToast(`天象已切换为「${term.name} · ${wMeta.label}」 ${wMeta.icon}`);
+    }
+    return eff;
+  }
+
+  function initWeatherControl() {
+    const btn = document.getElementById('hud-solar-term');
+    const pop = document.getElementById('weather-popover');
+    const closeBtn = document.getElementById('weather-pop-close');
+    if (!btn || !pop) return;
+
+    renderWeatherPopover();
+    const setOpen = (next) => {
+      pop.hidden = !next;
+      btn.setAttribute('aria-expanded', String(next));
+      if (next) renderWeatherPopover();
+    };
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(pop.hidden);
+    });
+    closeBtn?.addEventListener('click', () => setOpen(false));
+    pop.addEventListener('click', (e) => e.stopPropagation());
+    pop.querySelectorAll('[data-weather]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        playWoodTapSound();
+        applyWeatherMode(chip.dataset.weather, false);
+      });
+    });
+    document.addEventListener('click', () => {
+      if (!pop.hidden) setOpen(false);
+    });
+  }
+
   /* ---------- Music Sound Dock ---------- */
   function initSoundDock() {
     const dock = document.getElementById('music-dock');
@@ -889,12 +1032,16 @@ export function createShopModals(ctx) {
     const elapsed = document.getElementById('dock-elapsed');
     const duration = document.getElementById('dock-duration');
     const ambientToggle = document.getElementById('dock-ambient-toggle');
+    const ambientVol = document.getElementById('dock-ambient-vol');
     if (!dock || !audio) return;
 
     refreshAmbientUI();
     ambientToggle?.addEventListener('click', () => {
       const next = setAmbientEnabled(!realmSoundscape.isEnabled());
       showToast(next ? `已开启分境环境声（${realmSoundscape.getSceneLabel()}） ♪` : '已关闭分境环境声');
+    });
+    ambientVol?.addEventListener('input', () => {
+      setAmbientVolume(Number(ambientVol.value) / 100);
     });
 
     const fmt = (t) => (Number.isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00');
@@ -1160,6 +1307,35 @@ export function createShopModals(ctx) {
       const mem = CITY_MEMORIES[city.name] || { hydro: '', desc: '' };
       const shownPlaces = activeRegion === 'all' ? PLACES_22 : PLACES_22.filter((p) => p.group === activeRegion);
       const drawerOpen = Boolean(state.atlasDrawerOpen);
+
+      // Cross-link 1: Resolve Darkroom photo (matching custom upload first, else curated film work)
+      const allWorks = getAllWorks();
+      const customMatchIdx = (getCustomPhotos() || []).findIndex((p) => `${p.title || ''} ${p.cap || ''}`.includes(city.name));
+      let linkWorkSlug = mem.workSlug || 'still-water';
+      let linkPhotoIdx = Number(mem.photoIdx) || 0;
+      let linkThumbSrc = '';
+      if (customMatchIdx >= 0) {
+        const customPhotos = getCustomPhotos();
+        linkWorkSlug = 'user-uploads';
+        linkPhotoIdx = customMatchIdx;
+        linkThumbSrc = customPhotos[customMatchIdx].thumbUrl || customPhotos[customMatchIdx].mainUrl;
+      } else {
+        const wObj = allWorks.find((w) => w.slug === linkWorkSlug) || allWorks[0];
+        if (wObj) {
+          linkWorkSlug = wObj.slug;
+          const pArr = wObj.photos || [];
+          linkPhotoIdx = clamp(linkPhotoIdx, 0, Math.max(0, pArr.length - 1));
+          linkThumbSrc = imgSrc(pArr[linkPhotoIdx] || wObj.cover, 640);
+        }
+      }
+
+      // Cross-link 2: Resolve Poem in 《墨盐》
+      const notes = archive().notes || [];
+      const directPoems = notes.filter((n) => n.place === city.name);
+      const fallbackCity = mem.nearPoemCity || '上海';
+      const linkedPoem = directPoems[0] || notes.find((n) => n.place === fallbackCity) || notes[0];
+      const isDirectPoem = directPoems.length > 0;
+
       body.innerHTML = `
         <p class="deck-lead">宋元青绿沙盘支持 <strong>360° 拖拽端详</strong>，点选山河城标可逐城寻迹。</p>
         <div class="city-card">
@@ -1169,6 +1345,13 @@ export function createShopModals(ctx) {
           </div>
           <div class="city-hydro">${esc(mem.hydro)}</div>
           <p class="city-desc">${esc(mem.desc)}</p>
+          <div class="city-links-strip">
+            ${linkThumbSrc ? `<button type="button" class="city-photo-thumb" data-city-photo title="前往暗房观片台查看此城胶片"><img src="${esc(linkThumbSrc)}" alt="${esc(city.name)}关联底片" /><span class="city-photo-badge">暗房</span></button>` : ''}
+            <div class="city-link-actions">
+              ${linkedPoem ? `<button type="button" class="city-link-btn" data-city-poem title="翻阅此城关联诗篇">${isDirectPoem ? '📖' : '🎋 邻境诗韵'} 《${esc(linkedPoem.title)}》</button>` : ''}
+              <button type="button" class="city-link-btn" data-city-sound title="试听当地风物声景">♪ ${esc(mem.soundTag || '当地风物声')}</button>
+            </div>
+          </div>
         </div>
         <div class="deck-drawer${drawerOpen ? ' is-open' : ''}">
           <button type="button" class="deck-drawer-toggle" id="btn-atlas-drawer" aria-expanded="${drawerOpen}">
@@ -1189,6 +1372,20 @@ export function createShopModals(ctx) {
           </div>
         </div>
       `;
+      body.querySelector('[data-city-photo]')?.addEventListener('click', () => {
+        state.selectedWorkSlug = linkWorkSlug;
+        openDarkroomViewer(linkWorkSlug, linkPhotoIdx);
+      });
+      body.querySelector('[data-city-poem]')?.addEventListener('click', () => {
+        if (!linkedPoem) return;
+        state.selectedPoemSlug = linkedPoem.slug;
+        onUpdateBookMoyan?.();
+        openPoemDossier(linkedPoem.slug);
+      });
+      body.querySelector('[data-city-sound]')?.addEventListener('click', () => {
+        playCityAmbiencePreview(mem.soundKind || 'water');
+        showToast(`试听「${city.name} · ${mem.soundTag || '风物清音'}」 ♪`);
+      });
       body.querySelector('#btn-atlas-drawer')?.addEventListener('click', () => {
         state.atlasDrawerOpen = !state.atlasDrawerOpen;
         playWoodTapSound();
@@ -1270,6 +1467,7 @@ export function createShopModals(ctx) {
     document.getElementById('dossier-backdrop')?.addEventListener('click', closeDossier);
     document.getElementById('btn-deck-about')?.addEventListener('click', openAboutDossier);
     document.getElementById('btn-top-chronicle')?.addEventListener('click', openAboutDossier);
+    document.getElementById('btn-daily-note-chip')?.addEventListener('click', () => openDailyNoteDossier(false));
 
     document.getElementById('dr-close')?.addEventListener('click', closeDarkroomViewer);
     document.getElementById('dr-prev')?.addEventListener('click', () => stepDarkroomPhoto(-1));
@@ -1320,6 +1518,7 @@ export function createShopModals(ctx) {
     }
 
     initSoundDock();
+    initWeatherControl();
   }
 
   return {
@@ -1335,8 +1534,11 @@ export function createShopModals(ctx) {
     openLabDossier,
     openAboutDossier,
     openKeepsakeModal,
+    openDailyNoteDossier,
+    applyWeatherMode,
     syncSoundscapeScene,
     setAmbientEnabled,
+    setAmbientVolume,
     renderExhibitDeck,
     bindModalEvents
   };

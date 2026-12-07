@@ -445,6 +445,7 @@ body[data-mode="roam"] #spatial-markers {
 }
 
 .hud-brand {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -518,6 +519,77 @@ body[data-mode="roam"] .brand-name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.brand-solar-btn {
+  display: inline-block;
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.brand-solar-btn:hover,
+.brand-solar-btn[aria-expanded="true"] {
+  color: var(--gold-brass);
+  background: rgba(232, 184, 109, 0.12);
+}
+
+.weather-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50px;
+  width: 268px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: rgba(11, 13, 21, 0.94);
+  border: 1px solid rgba(232, 184, 109, 0.42);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+}
+
+.weather-popover[hidden] {
+  display: none !important;
+}
+
+.weather-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold-brass);
+  margin-bottom: 6px;
+}
+
+.weather-pop-head button {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-ivory);
+  cursor: pointer;
+}
+
+.weather-pop-meta {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  margin-bottom: 9px;
+}
+
+.weather-pop-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .hud-stations {
@@ -745,6 +817,33 @@ body[data-mode="station"] .hud-btn-light:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dock-ambient-vol-row {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-vol-icon {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+#dock-ambient-vol {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--gold-brass);
+  cursor: pointer;
+}
+
+.dock-vol-val {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--gold-brass);
+  min-width: 34px;
+  text-align: right;
 }
 
 /* Adaptive Right Station Deck */
@@ -3422,4 +3521,187 @@ body[data-act="shop"]:not([data-realm="study"]) #station-deck {
   font-size: 11.5px;
   color: var(--ink-muted);
   text-align: center;
+}
+
+/* 山河廿二城 × 暗房底片 × 诗卷声景联结条 */
+.city-links-strip {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(95, 226, 204, 0.24);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.city-photo-thumb {
+  position: relative;
+  width: 54px;
+  height: 40px;
+  padding: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 184, 109, 0.45);
+  background: rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.city-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.city-photo-thumb:hover img {
+  transform: scale(1.08);
+}
+
+.city-photo-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 4px;
+  font-size: 9px;
+  line-height: 1.1;
+  border-radius: 4px;
+  background: rgba(8, 10, 16, 0.78);
+  color: #f4dfba;
+}
+
+.city-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.city-link-btn {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(232, 184, 109, 0.34);
+  background: rgba(232, 184, 109, 0.08);
+  color: var(--ink-ivory);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.city-link-btn:hover {
+  background: rgba(232, 184, 109, 0.20);
+  border-color: rgba(232, 184, 109, 0.62);
+}
+
+/* 案头「今日纸签」宣纸卡与改签表单 */
+.daily-note-paper {
+  position: relative;
+  padding: 20px 22px 18px 34px;
+  border-radius: 12px;
+  background: linear-gradient(165deg, #f4ead4 0%, #eadbb8 100%);
+  color: #2c2016;
+  border: 1px solid rgba(164, 126, 78, 0.55);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+.daily-note-paper::before {
+  content: "";
+  position: absolute;
+  left: 20px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: rgba(185, 43, 33, 0.36);
+}
+
+.daily-note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed rgba(111, 80, 50, 0.32);
+  font-size: 12px;
+  color: #7c5833;
+}
+
+.daily-note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.daily-note-cell {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 252, 244, 0.52);
+  border: 1px solid rgba(145, 108, 66, 0.22);
+}
+
+.daily-note-cell span {
+  display: block;
+  font-size: 10.5px;
+  color: #84623d;
+  margin-bottom: 2px;
+}
+
+.daily-note-cell strong {
+  font-size: 13px;
+  color: #241911;
+}
+
+.daily-note-quote {
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  border-left: 3px solid #b92b21;
+  background: rgba(255, 250, 240, 0.58);
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: #1f150e;
+}
+
+.daily-note-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.daily-note-form {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(232, 184, 109, 0.28);
+  display: grid;
+  gap: 8px;
+}
+
+.daily-note-form label {
+  display: grid;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.daily-note-form input,
+.daily-note-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(8, 12, 20, 0.72);
+  border: 1px solid rgba(232, 184, 109, 0.34);
+  border-radius: 8px;
+  padding: 6px 9px;
+  color: var(--ink-ivory);
+  font-family: inherit;
+  font-size: 12.5px;
 }

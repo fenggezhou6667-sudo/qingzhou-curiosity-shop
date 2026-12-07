@@ -29,7 +29,10 @@ export function buildSunflowerAct(dpr = 1) {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: {
+      uTime: { value: 0 },
+      uSeasonTint: { value: new THREE.Vector3(1.0, 1.0, 1.0) }
+    },
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -39,6 +42,7 @@ export function buildSunflowerAct(dpr = 1) {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform vec3 uSeasonTint;
       varying vec3 vDir;
 
       float hash21(vec2 p) {
@@ -116,6 +120,7 @@ export function buildSunflowerAct(dpr = 1) {
           }
         }
 
+        col *= uSeasonTint;
         col = clamp(col, vec3(0.0), vec3(4.0));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -1090,7 +1095,7 @@ export function buildSunflowerAct(dpr = 1) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uScale: { value: dpr } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: dpr }, uFireflyBoost: { value: 1.0 } },
     vertexShader: `
       attribute float aPhase;
       attribute float aSize;
@@ -1110,6 +1115,7 @@ export function buildSunflowerAct(dpr = 1) {
       }
     `,
     fragmentShader: `
+      uniform float uFireflyBoost;
       varying float vPulse;
       void main() {
         float d = length(gl_PointCoord - vec2(0.5));
@@ -1117,7 +1123,7 @@ export function buildSunflowerAct(dpr = 1) {
         float core = exp(-d * d * 32.0);
         float halo = exp(-d * d * 7.5) * 0.55;
         vec3 col = mix(vec3(1.0, 0.78, 0.28), vec3(1.0, 0.98, 0.84), core);
-        gl_FragColor = vec4(col, (core + halo) * vPulse);
+        gl_FragColor = vec4(col, (core + halo) * vPulse * uFireflyBoost);
         #include <colorspace_fragment>
       }
     `
@@ -1160,13 +1166,149 @@ export function buildSunflowerAct(dpr = 1) {
     guideFlies.push({ mesh: spr, offset: i * 0.20, lateral: (i - 2) * 0.32, freq: 1.5 + i * 0.25 });
   }
 
+  // =========================================================================
+  // 9. SEASONAL SOLAR-TERM WEATHER PARTICLES (firefly / rain / leaves / snow)
+  // =========================================================================
+  const wCount = 260;
+  const wPos = new Float32Array(wCount * 3);
+  const wPhase = new Float32Array(wCount);
+  const wSeed = new Float32Array(wCount);
+  for (let i = 0; i < wCount; i++) {
+    wPos[i * 3] = (rand() - 0.5) * 36.0;
+    wPos[i * 3 + 1] = 0.6 + rand() * 12.9;
+    wPos[i * 3 + 2] = -17.0 + rand() * 28.0;
+    wPhase[i] = rand() * Math.PI * 2.0;
+    wSeed[i] = rand();
+  }
+  const wGeo = new THREE.BufferGeometry();
+  wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+  wGeo.setAttribute('aPhase', new THREE.BufferAttribute(wPhase, 1));
+  wGeo.setAttribute('aSeed', new THREE.BufferAttribute(wSeed, 1));
+  const weatherMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uScale: { value: dpr },
+      uMode: { value: 3 },
+      uOpacity: { value: 0.92 }
+    },
+    vertexShader: `
+      attribute float aPhase;
+      attribute float aSeed;
+      varying float vPhase;
+      varying float vSeed;
+      uniform float uTime;
+      uniform float uScale;
+      uniform float uMode;
+      void main() {
+        vPhase = aPhase;
+        vSeed = aSeed;
+        vec3 p = position;
+        float speed = mix(0.22, 1.15, step(2.5, uMode));
+        if (uMode > 0.5 && uMode < 1.5) speed = 9.6;
+        else if (uMode >= 1.5 && uMode < 2.5) speed = 1.85;
+        float y = 0.6 + mod(p.y - uTime * speed * (0.82 + aSeed * 0.36), 13.0);
+        float swayAmp = (uMode >= 0.5 && uMode < 1.5) ? 0.14 : 1.05;
+        float x = p.x + sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * swayAmp;
+        if (uMode >= 0.5 && uMode < 1.5) {
+          x = -18.0 + mod(p.x - uTime * 1.15 + 18.0, 36.0);
+        }
+        float z = p.z + cos(uTime * 0.55 + aPhase * 1.3) * 0.45;
+        vec4 mv = modelViewMatrix * vec4(x, y, z, 1.0);
+        float sz = (uMode >= 2.5) ? (36.0 + aSeed * 22.0)
+                 : (uMode >= 1.5) ? (44.0 + aSeed * 24.0)
+                 : (uMode >= 0.5) ? (38.0 + aSeed * 16.0)
+                 : (32.0 + aSeed * 20.0);
+        gl_PointSize = clamp(sz * uScale / max(2.2, -mv.z), 3.0, 18.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uMode;
+      uniform float uOpacity;
+      varying float vPhase;
+      varying float vSeed;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        vec3 col = vec3(1.0);
+        float alpha = 0.0;
+        if (uMode >= 2.5) {
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float core = exp(-d * d * 24.0);
+          float aura = exp(-d * d * 7.5) * 0.45;
+          col = vec3(0.92, 0.96, 1.0);
+          alpha = (core + aura) * 0.85;
+        } else if (uMode >= 1.5) {
+          float ang = vPhase + uTime * (1.2 + vSeed * 0.8);
+          float ca = cos(ang), sa = sin(ang);
+          vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+          float d = length(vec2(ruv.x * 1.85, ruv.y * 0.95));
+          if (d > 0.46) discard;
+          col = mix(vec3(0.95, 0.62, 0.22), vec3(0.84, 0.34, 0.16), vSeed);
+          alpha = smoothstep(0.46, 0.22, d) * 0.88;
+        } else if (uMode >= 0.5) {
+          float streak = exp(-((uv.x + uv.y * 0.14) * 12.0) * ((uv.x + uv.y * 0.14) * 12.0)) * smoothstep(0.5, 0.08, abs(uv.y));
+          if (streak < 0.02) discard;
+          col = vec3(0.72, 0.84, 0.98);
+          alpha = streak * 0.65;
+        } else {
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float pulse = 0.45 + 0.55 * sin(uTime * 2.6 + vPhase * 2.0);
+          float glow = exp(-d * d * 18.0) * pulse;
+          col = vec3(1.0, 0.88, 0.42);
+          alpha = glow * 0.85;
+        }
+        gl_FragColor = vec4(col, alpha * uOpacity);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const weatherPoints = new THREE.Points(wGeo, weatherMat);
+  weatherPoints.name = 'Meadow_Seasonal_Weather';
+  group.add(weatherPoints);
+
+  let currentWeatherMode = 'snow';
+  const targetSeasonTint = new THREE.Vector3(0.92, 0.96, 1.08);
+  let targetFireflyBoost = 1.0;
+
+  function setWeather(mode = 'snow') {
+    const clean = (mode === 'rain' || mode === 'leaves' || mode === 'firefly') ? mode : 'snow';
+    currentWeatherMode = clean;
+    if (clean === 'snow') {
+      weatherMat.uniforms.uMode.value = 3;
+      targetSeasonTint.set(0.92, 0.96, 1.08);
+      targetFireflyBoost = 0.85;
+    } else if (clean === 'rain') {
+      weatherMat.uniforms.uMode.value = 1;
+      targetSeasonTint.set(0.84, 0.90, 0.98);
+      targetFireflyBoost = 0.62;
+    } else if (clean === 'leaves') {
+      weatherMat.uniforms.uMode.value = 2;
+      targetSeasonTint.set(1.06, 0.98, 0.90);
+      targetFireflyBoost = 0.92;
+    } else {
+      weatherMat.uniforms.uMode.value = 0;
+      targetSeasonTint.set(1.0, 1.0, 1.0);
+      targetFireflyBoost = 1.45;
+    }
+  }
+  setWeather(currentWeatherMode);
+
   function update(elapsed, camera, pointerX, pointerY, walkProgress, prefersReducedMotion, dt = 0.016) {
     skyMat.uniforms.uTime.value = elapsed;
+    skyMat.uniforms.uSeasonTint.value.lerp(targetSeasonTint, Math.min(1, dt * 2.8));
     windUniforms.uTime.value = elapsed;
     rayMat.uniforms.uTime.value = elapsed;
     pollenMat.uniforms.uTime.value = elapsed;
     smokeMat.uniforms.uTime.value = elapsed;
     fireflyMat.uniforms.uTime.value = elapsed;
+    fireflyMat.uniforms.uFireflyBoost.value += (targetFireflyBoost - fireflyMat.uniforms.uFireflyBoost.value) * Math.min(1, dt * 3.0);
+    weatherMat.uniforms.uTime.value = prefersReducedMotion ? 0 : elapsed;
     guideMat.uniforms.uTime.value = elapsed;
 
     // Smooth door opening (0 = cozy 15 deg ajar, 1 = wide 85 deg inward!)
@@ -1205,6 +1347,7 @@ export function buildSunflowerAct(dpr = 1) {
     groundY,
     mountSculptedCottage,
     setDoorOpen,
+    setWeather,
     update
   };
 }

@@ -797,6 +797,117 @@ export function buildRoomAct(dpr = 1) {
     return { x: xBase, z: zStart, boatObstacles: RIVER_BOAT_OBSTACLES };
   }
 
+  // Exterior Jiangnan Canal Weather Particles (attached inside miniRiverMount, outside interior room walls)
+  const rwCount = 180;
+  const rwPos = new Float32Array(rwCount * 3);
+  const rwPhase = new Float32Array(rwCount);
+  const rwSeed = new Float32Array(rwCount);
+  for (let i = 0; i < rwCount; i++) {
+    const s1 = Math.sin((i + 1) * 12.9898) * 43758.5453;
+    const s2 = Math.sin((i + 1) * 78.233) * 19341.123;
+    const s3 = Math.sin((i + 1) * 39.425) * 61523.817;
+    const f1 = s1 - Math.floor(s1);
+    const f2 = s2 - Math.floor(s2);
+    const f3 = s3 - Math.floor(s3);
+    rwPos[i * 3] = -2.4 + f1 * 4.8;
+    rwPos[i * 3 + 1] = 0.05 + f2 * 2.40;
+    rwPos[i * 3 + 2] = -9.8 + f3 * 8.15;
+    rwPhase[i] = f1 * Math.PI * 2.0;
+    rwSeed[i] = f2;
+  }
+  const rwGeo = new THREE.BufferGeometry();
+  rwGeo.setAttribute('position', new THREE.BufferAttribute(rwPos, 3));
+  rwGeo.setAttribute('aPhase', new THREE.BufferAttribute(rwPhase, 1));
+  rwGeo.setAttribute('aSeed', new THREE.BufferAttribute(rwSeed, 1));
+  const riverWeatherMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uScale: { value: dpr },
+      uMode: { value: 3 },
+      uOpacity: { value: 0.88 }
+    },
+    vertexShader: `
+      attribute float aPhase;
+      attribute float aSeed;
+      varying float vPhase;
+      varying float vSeed;
+      uniform float uTime;
+      uniform float uScale;
+      uniform float uMode;
+      void main() {
+        vPhase = aPhase;
+        vSeed = aSeed;
+        vec3 p = position;
+        float speed = mix(0.08, 0.36, step(2.5, uMode));
+        if (uMode > 0.5 && uMode < 1.5) speed = 3.2;
+        else if (uMode >= 1.5 && uMode < 2.5) speed = 0.58;
+        float y = 0.05 + mod(p.y - uTime * speed * (0.82 + aSeed * 0.36), 2.40);
+        float swayAmp = (uMode >= 0.5 && uMode < 1.5) ? 0.04 : 0.24;
+        float x = p.x + sin(uTime * (0.75 + aSeed * 0.4) + aPhase) * swayAmp;
+        float z = p.z + cos(uTime * 0.55 + aPhase * 1.3) * 0.14;
+        vec4 mv = modelViewMatrix * vec4(x, y, z, 1.0);
+        float sz = (uMode >= 2.5) ? (22.0 + aSeed * 12.0)
+                 : (uMode >= 1.5) ? (26.0 + aSeed * 14.0)
+                 : (uMode >= 0.5) ? (22.0 + aSeed * 10.0)
+                 : (18.0 + aSeed * 12.0);
+        gl_PointSize = clamp(sz * uScale / max(1.4, -mv.z), 2.2, 11.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uMode;
+      uniform float uOpacity;
+      varying float vPhase;
+      varying float vSeed;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        vec3 col = vec3(1.0);
+        float alpha = 0.0;
+        if (uMode >= 2.5) {
+          float d = length(uv);
+          if (d > 0.5) discard;
+          col = vec3(0.92, 0.96, 1.0);
+          alpha = (exp(-d * d * 24.0) + exp(-d * d * 7.5) * 0.45) * 0.84;
+        } else if (uMode >= 1.5) {
+          float ang = vPhase + uTime * (1.2 + vSeed * 0.8);
+          float ca = cos(ang), sa = sin(ang);
+          vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+          float d = length(vec2(ruv.x * 1.85, ruv.y * 0.95));
+          if (d > 0.46) discard;
+          col = mix(vec3(0.95, 0.62, 0.22), vec3(0.84, 0.34, 0.16), vSeed);
+          alpha = smoothstep(0.46, 0.22, d) * 0.86;
+        } else if (uMode >= 0.5) {
+          float streak = exp(-((uv.x + uv.y * 0.14) * 12.0) * ((uv.x + uv.y * 0.14) * 12.0)) * smoothstep(0.5, 0.08, abs(uv.y));
+          if (streak < 0.02) discard;
+          col = vec3(0.72, 0.84, 0.98);
+          alpha = streak * 0.65;
+        } else {
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float pulse = 0.45 + 0.55 * sin(uTime * 2.6 + vPhase * 2.0);
+          col = vec3(1.0, 0.88, 0.42);
+          alpha = exp(-d * d * 18.0) * pulse * 0.82;
+        }
+        gl_FragColor = vec4(col, alpha * uOpacity);
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const riverWeatherPoints = new THREE.Points(rwGeo, riverWeatherMat);
+  riverWeatherPoints.name = 'River_Canal_Weather';
+  miniRiverMount.add(riverWeatherPoints);
+
+  function setWeather(mode = 'snow') {
+    riverWeatherMat.uniforms.uMode.value =
+      mode === 'rain' ? 1 :
+      mode === 'leaves' ? 2 :
+      mode === 'firefly' ? 0 : 3;
+  }
+
   // Mechanical Morph & Prop Awakening State
   const morph = { deskSplit: 0, atlasLift: 0, singularityDeploy: 0, windowOpen: 0, obsMix: 0 };
   let morphOverride = null;
@@ -888,6 +999,7 @@ export function buildRoomAct(dpr = 1) {
     dustMat.uniforms.uTime.value = elapsed;
     miniCloudMat.uniforms.uTime.value = elapsed;
     wellIrisMat.uniforms.uTime.value = elapsed;
+    riverWeatherMat.uniforms.uTime.value = prefersReducedMotion ? 0 : elapsed;
 
     // 0. Advance 4-Realm Moving Compass House Mechanical Transforms
     const tgt = REALM_MORPH_TARGETS[realm] || REALM_MORPH_TARGETS.study;
@@ -1155,6 +1267,7 @@ export function buildRoomAct(dpr = 1) {
     blackHoleAct,
     registerBloomTarget,
     getBloomTargets,
+    setWeather,
     update
   };
 }
