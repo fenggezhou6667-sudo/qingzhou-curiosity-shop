@@ -175,6 +175,177 @@ export const playSingularityHumSound = () => {
   setTimeout(() => playTone(196.0, 0.95, 'sine', 0.022), 140);
 };
 
+export const SOUNDSCAPE_LABELS = {
+  meadow: '花海晚风',
+  study: '文房静谧',
+  atlas: '山河清韵',
+  singularity: '奇点深空',
+  river: '夜河水声'
+};
+
+export function sceneKeyFromActRealm(act, realm = 'study') {
+  if (act === 'meadow') return 'meadow';
+  return SOUNDSCAPE_LABELS[realm] ? realm : 'study';
+}
+
+export function createRealmSoundscape() {
+  let enabled = false;
+  let activeKey = 'meadow';
+  let started = false;
+  let masterGain = null;
+  let channelGains = null;
+  let clockTimer = null;
+  let pluckTimer = null;
+  let riverTimer = null;
+  let lfoTimer = null;
+  let noiseSrc = null;
+
+  function ensureNodes() {
+    if (started) return Boolean(masterGain);
+    const ctx = ensureSfx();
+    if (!ctx) return false;
+    try {
+      const len = Math.floor(ctx.sampleRate * 2.5);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        ch[i] = Math.max(-0.9, Math.min(0.9, (b0 + b1 + b2 + w * 0.02) * 1.4));
+      }
+
+      masterGain = ctx.createGain();
+      masterGain.gain.value = 0.0;
+      masterGain.connect(ctx.destination);
+
+      channelGains = {};
+      for (const k of Object.keys(SOUNDSCAPE_LABELS)) {
+        const g = ctx.createGain();
+        g.gain.value = 0.0;
+        g.connect(masterGain);
+        channelGains[k] = g;
+      }
+
+      const makeNoiseChain = (type, freq, q, gainTarget, level) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const flt = ctx.createBiquadFilter();
+        flt.type = type;
+        flt.frequency.value = freq;
+        if (q) flt.Q.value = q;
+        const trim = ctx.createGain();
+        trim.gain.value = level;
+        src.connect(flt).connect(trim).connect(gainTarget);
+        src.start();
+        return { src, flt, trim };
+      };
+
+      const meadowChain = makeNoiseChain('bandpass', 320, 0.9, channelGains.meadow, 0.24);
+      makeNoiseChain('lowpass', 240, 0.7, channelGains.study, 0.09);
+      makeNoiseChain('bandpass', 430, 1.4, channelGains.atlas, 0.14);
+      const riverChain = makeNoiseChain('bandpass', 660, 1.1, channelGains.river, 0.20);
+      noiseSrc = { meadowChain, riverChain };
+
+      // Deep harmonic singularity drone
+      const droneLpf = ctx.createBiquadFilter();
+      droneLpf.type = 'lowpass';
+      droneLpf.frequency.value = 155;
+      const droneTrim = ctx.createGain();
+      droneTrim.gain.value = 0.11;
+      droneLpf.connect(droneTrim).connect(channelGains.singularity);
+      for (const f of [55, 82.41, 110]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        osc.connect(droneLpf);
+        osc.start();
+      }
+
+      // Subtle breathing LFO modulation without extra audio graph complexity
+      let lfoPhase = 0;
+      lfoTimer = setInterval(() => {
+        if (!enabled || document.hidden || !sfxCtx) return;
+        lfoPhase += 0.25;
+        const t = sfxCtx.currentTime;
+        meadowChain.flt.frequency.setTargetAtTime(290 + Math.sin(lfoPhase * 0.45) * 95, t, 0.35);
+        riverChain.flt.frequency.setTargetAtTime(620 + Math.cos(lfoPhase * 0.65) * 140, t, 0.35);
+      }, 400);
+
+      // Muted desk-clock tick only in study
+      clockTimer = setInterval(() => {
+        if (enabled && !document.hidden && activeKey === 'study') {
+          playTone(460, 0.045, 'triangle', 0.012);
+        }
+      }, 1000);
+
+      // Pentatonic harmonic pluck only in atlas
+      const pentatonic = [293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
+      pluckTimer = setInterval(() => {
+        if (enabled && !document.hidden && activeKey === 'atlas') {
+          const f = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+          playTone(f, 1.25, 'sine', 0.018);
+        }
+      }, 4200);
+
+      // Gentle canal droplet ripple only in river
+      riverTimer = setInterval(() => {
+        if (enabled && !document.hidden && activeKey === 'river') {
+          const f = 540 + Math.random() * 240;
+          playTone(f, 0.24, 'sine', 0.014);
+        }
+      }, 3100);
+
+      started = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function applyGains() {
+    if (!started || !sfxCtx || !masterGain || !channelGains) return;
+    const now = sfxCtx.currentTime;
+    const wantMaster = (enabled && !document.hidden) ? 1.0 : 0.0;
+    masterGain.gain.setTargetAtTime(wantMaster, now, 0.28);
+    for (const [key, g] of Object.entries(channelGains)) {
+      g.gain.setTargetAtTime(key === activeKey ? 1.0 : 0.0, now, 0.45);
+    }
+  }
+
+  const onVis = () => applyGains();
+  document.addEventListener('visibilitychange', onVis);
+
+  return {
+    isEnabled: () => enabled,
+    getSceneKey: () => activeKey,
+    getSceneLabel: () => SOUNDSCAPE_LABELS[activeKey] || SOUNDSCAPE_LABELS.meadow,
+    setEnabled(next) {
+      enabled = Boolean(next);
+      if (enabled) ensureNodes();
+      applyGains();
+      return enabled;
+    },
+    setScene(act, realm) {
+      activeKey = sceneKeyFromActRealm(act, realm);
+      if (enabled) ensureNodes();
+      applyGains();
+      return SOUNDSCAPE_LABELS[activeKey];
+    },
+    dispose() {
+      document.removeEventListener('visibilitychange', onVis);
+      clearInterval(clockTimer);
+      clearInterval(pluckTimer);
+      clearInterval(riverTimer);
+      clearInterval(lfoTimer);
+      if (noiseSrc) noiseSrc = null;
+    }
+  };
+}
+
 /* ---------- Local Storage Helpers ---------- */
 const lsGet = (k, fallback) => {
   try {

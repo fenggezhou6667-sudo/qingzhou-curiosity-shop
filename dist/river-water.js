@@ -231,11 +231,11 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
           vec4 rp = uRipples[i];
           if (rp.w > 0.5) {
             float age = max(0.0, uTime - rp.z);
-            if (age < 4.5) {
+            if (age < 3.6) {
               float d = length(xz - rp.xy);
               float radius = age * 2.6;
-              float env = exp(-age * 0.72) * exp(-pow((d - radius) * 0.82, 2.0));
-              h += sin((d - radius) * 6.8) * env * 0.032;
+              float env = exp(-age * 0.95) * exp(-pow((d - radius) * 1.45, 2.0));
+              h += sin((d - radius) * 6.8) * env * 0.022;
             }
           }
         }
@@ -313,15 +313,15 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
           col += vec3(1.08, 0.42, 0.09) * (streak * (0.28 + 0.95 * specSpark) * 0.38 + halo * 0.15) * boatShadowAO;
         }
 
-        // Drifting golden wish lanterns + gentle halo on nearby canal surface
+        // Drifting golden wish lanterns + gentle halo fading smoothly with lantern visibility
         for (int j = 0; j < 8; j++) {
           vec4 wl = uWishLights[j];
-          if (wl.w > 0.5) {
+          if (wl.w > 0.01) {
             vec2 dW = xz - wl.xz;
             float wX = dW.x - N.x * 0.35;
             float wZ = dW.y - N.z * 0.42;
-            float pool = exp(-(wX * wX) * 2.4 - (wZ * wZ) * 0.48);
-            col += vec3(0.95, 0.48, 0.12) * pool * 0.44;
+            float pool = exp(-(wX * wX) * 2.8 - (wZ * wZ) * 0.56);
+            col += vec3(0.95, 0.48, 0.12) * pool * 0.38 * clamp(wl.w, 0.0, 1.0);
           }
         }
 
@@ -330,10 +330,11 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
           vec4 rp = uRipples[k];
           if (rp.w > 0.5) {
             float age = max(0.0, uTime - rp.z);
-            if (age < 4.5) {
+            if (age < 3.6) {
               float d = length(xz - rp.xy);
-              float ring = exp(-pow((d - age * 2.6) * 1.1, 2.0)) * exp(-age * 0.72);
-              col += vec3(0.45, 0.62, 0.68) * ring * 0.34;
+              float crest = smoothstep(0.025, 0.20, abs(N.x) + abs(N.z));
+              float ring = exp(-pow((d - age * 2.6) * 2.3, 2.0)) * exp(-age * 1.05) * crest;
+              col += vec3(0.34, 0.48, 0.56) * ring * 0.14;
             }
           }
         }
@@ -346,24 +347,139 @@ export function buildMiniRiverWaterMaterial(clipPlanes = []) {
   });
 }
 
+function buildLotusPetalGeometry() {
+  // Curved lotus petal blade extending from base (0,0,0) upward/outward in +Y/+Z
+  const geo = new THREE.BufferGeometry();
+  const rows = 5;
+  const cols = 2;
+  const verts = [];
+  const indices = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const width = Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.030 + (1.0 - t) * 0.006;
+    const y = t * 0.056;
+    const z = Math.sin(t * Math.PI * 0.65) * 0.016 - t * t * 0.008;
+    for (let c = 0; c <= cols; c++) {
+      const u = (c / cols) * 2 - 1;
+      const cup = (1.0 - u * u) * 0.007 * Math.sin(t * Math.PI);
+      verts.push(u * width, y, z + cup);
+    }
+  }
+  const stride = cols + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const d = (r + 1) * stride + c;
+      const e = d + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createMiniWishLanternMesh() {
   const g = new THREE.Group();
-  const baseGeo = new THREE.CylinderGeometry(0.11, 0.085, 0.026, 8);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a2417, roughness: 0.78 });
+
+  // Dark carved wooden lotus leaf float base (~0.17m diameter in miniRiverMount space)
+  const baseGeo = new THREE.CylinderGeometry(0.068, 0.052, 0.012, 10);
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: 0x2a1b12,
+    roughness: 0.84,
+    transparent: true,
+    opacity: 1.0
+  });
   const base = new THREE.Mesh(baseGeo, baseMat);
   g.add(base);
 
-  const cupGeo = new THREE.CylinderGeometry(0.095, 0.068, 0.145, 8, 1, false);
-  const cupMat = new THREE.MeshStandardMaterial({
-    color: 0xffd27a,
-    emissive: new THREE.Color(0xff9b34),
-    emissiveIntensity: 1.85,
-    roughness: 0.42
+  const petalGeo = buildLotusPetalGeometry();
+  const outerMat = new THREE.MeshStandardMaterial({
+    color: 0xffe0cb,
+    emissive: new THREE.Color(0xff8a36),
+    emissiveIntensity: 0.36,
+    roughness: 0.52,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.94
   });
-  const cup = new THREE.Mesh(cupGeo, cupMat);
-  cup.position.y = 0.088;
-  g.add(cup);
+  const innerMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2d8,
+    emissive: new THREE.Color(0xffaa44),
+    emissiveIntensity: 0.72,
+    roughness: 0.42,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.96
+  });
 
-  g.scale.setScalar(0.18);
+  // Two staggered tiers of 6 curved lotus petals
+  for (let i = 0; i < 6; i++) {
+    const aOut = (i / 6) * Math.PI * 2;
+    const holderOut = new THREE.Group();
+    holderOut.rotation.y = aOut;
+    const pOut = new THREE.Mesh(petalGeo, outerMat);
+    pOut.position.set(0, 0.005, 0.036);
+    pOut.rotation.x = 0.78;
+    holderOut.add(pOut);
+    g.add(holderOut);
+
+    const aIn = aOut + Math.PI / 6;
+    const holderIn = new THREE.Group();
+    holderIn.rotation.y = aIn;
+    const pIn = new THREE.Mesh(petalGeo, innerMat);
+    pIn.scale.set(0.84, 0.92, 0.84);
+    pIn.position.set(0, 0.009, 0.024);
+    pIn.rotation.x = 0.40;
+    holderIn.add(pIn);
+    g.add(holderIn);
+  }
+
+  // Warm wax core & flickering teardrop candle flame
+  const waxGeo = new THREE.CylinderGeometry(0.011, 0.012, 0.018, 8);
+  const waxMat = new THREE.MeshStandardMaterial({
+    color: 0xf7e3be,
+    emissive: new THREE.Color(0xff9d3b),
+    emissiveIntensity: 0.45,
+    roughness: 0.60,
+    transparent: true,
+    opacity: 0.96
+  });
+  const wax = new THREE.Mesh(waxGeo, waxMat);
+  wax.position.y = 0.015;
+  g.add(wax);
+
+  const flameGeo = new THREE.SphereGeometry(0.013, 10, 8);
+  const flameMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8df,
+    emissive: new THREE.Color(0xffb84c),
+    emissiveIntensity: 1.55,
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.98
+  });
+  const flame = new THREE.Mesh(flameGeo, flameMat);
+  flame.name = 'WishLantern_Flame';
+  flame.scale.set(0.82, 1.55, 0.82);
+  flame.position.y = 0.036;
+  g.add(flame);
+
+  g.userData.flameMesh = flame;
+  g.userData.setLanternVisual = (fade, flicker) => {
+    const f = Math.max(0, Math.min(1, fade));
+    const flk = 0.88 + 0.24 * flicker;
+    baseMat.opacity = f;
+    outerMat.opacity = 0.92 * f;
+    innerMat.opacity = 0.96 * f;
+    waxMat.opacity = 0.96 * f;
+    flameMat.opacity = f;
+    outerMat.emissiveIntensity = 0.36 * flk * f;
+    innerMat.emissiveIntensity = 0.72 * flk * f;
+    waxMat.emissiveIntensity = 0.45 * flk * f;
+    flameMat.emissiveIntensity = 1.55 * flk * f;
+  };
+
   return g;
 }

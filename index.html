@@ -10,7 +10,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="清舟的杂货铺 · 向日葵花海与黄铜罗盘奇珍屋" />
   <meta property="og:description" content="从暮色星野向日葵花海推门入屋，拨动黄铜罗盘切换文房、青绿山河、引力黑洞奇点与江南夜河。" />
-  <meta property="og:image" content="https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/assets/lake-1600.jpg" />
+  <meta property="og:image" content="https://fenggezhou6667-sudo.github.io/qingzhou-curiosity-shop/assets/og-cover.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="importmap">
     {
@@ -65,11 +65,15 @@
             <input type="range" id="dock-progress" min="0" max="1000" value="0" aria-label="音乐进度" />
             <span class="dock-time"><span id="dock-elapsed">0:00</span> / <span id="dock-duration">3:19</span></span>
           </div>
+          <div class="dock-ambient-row">
+            <span class="dock-ambient-label" id="dock-ambient-label">分境环境声 · 花海晚风</span>
+            <button type="button" class="chip-btn" id="dock-ambient-toggle" aria-pressed="false">已关闭</button>
+          </div>
         </div>
         <audio id="dock-audio" preload="none" src="./assets/where-the-light-settles.mp3"></audio>
       </div>
 
-      <button type="button" class="hud-btn hud-btn-chronicle" id="btn-top-chronicle" aria-haspopup="dialog" aria-controls="dossier-modal" title="查看清舟杂货铺历次修缮纪事">店志 <span class="chronicle-count">56次修缮</span></button>
+      <button type="button" class="hud-btn hud-btn-chronicle" id="btn-top-chronicle" aria-haspopup="dialog" aria-controls="dossier-modal" title="查看清舟杂货铺历次修缮纪事">店志 <span class="chronicle-count">57次修缮</span></button>
       <button type="button" class="hud-btn hud-btn-light" id="btn-atlas-open" aria-haspopup="dialog" aria-controls="ink-atlas" aria-expanded="false" title="开启清舟卷目">卷目</button>
       <a class="hud-btn hud-btn-ghost" id="hud-archive-link" href="./archive.html" title="切回原始独立平面档案">原版站点 ↗</a>
     </div>

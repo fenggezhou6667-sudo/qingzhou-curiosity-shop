@@ -8,9 +8,11 @@ import {
   archive,
   imgSrc,
   ensureSfx,
+  getSolarTerm,
   playChimeSound,
   playWoodTapSound,
   playWaterSplashSound,
+  createRealmSoundscape,
   getSealsMap,
   togglePoemSeal,
   getAnnotationsMap,
@@ -469,7 +471,7 @@ export function createShopModals(ctx) {
     const html = `
       <div class="chronicle-stats" role="list" aria-label="杂货铺历次营建总览">
         <div class="chronicle-stat" role="listitem">
-          <strong>56 次</strong>
+          <strong>57 次</strong>
           <span>累计营建与修缮</span>
         </div>
         <div class="chronicle-stat" role="listitem">
@@ -482,17 +484,17 @@ export function createShopModals(ctx) {
         </div>
       </div>
 
-      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>56 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
+      <p>欢迎光临《清舟的杂货铺》。这间小铺子从最初的一方微光起步，前后历经 <strong>57 次大大小小的修缮、翻建与打磨</strong>，才长成如今暮色向日葵花海与黄铜罗盘奇珍屋相映的模样。</p>
 
       <ul>
         <li><strong>序幕 · 暮色星野向日葵花海</strong>：无尽暮色山脊与微星河下，随五只引路萤火虫推门摇铃步入木屋。</li>
         <li><strong>境一 · 文房</strong>：可分合胡桃木主桌，陈设复古胶片暗箱（支持自摄底片冲洗投影）、宣纸《墨盐》诗卷与寿山石印、掀盖植物标本匣。</li>
         <li><strong>境二 · 山河</strong>：拨动黄铜罗盘，桌面滑开升起宋元青绿微缩舆图，缀以南海诸岛鎏金附框与廿二城行迹金弧。</li>
         <li><strong>境三 · 奇点</strong>：全屋暗入观星夜幕并旋开星象天窗，屋中悬停炽金旋转的掌中奇点，可投入一缕星尘观其流光。</li>
-        <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外明月涟漪、乌篷灯舟、暖光纸窗、朱红绸灯与檐下黑猫，可写下寄语放灯入水。</li>
+        <li><strong>境四 · 夜河</strong>：后墙雕花木格窗向两侧滑入暗槽，展现窗外明月涟漪、乌篷灯舟、暖光纸窗、朱红绸灯与檐下黑猫，可写下寄语放漂莲花河灯并生成来客笺。</li>
       </ul>
 
-      <h3 class="chronicle-heading">铺子修缮纪事（历次大改概况 · 共 56 次）</h3>
+      <h3 class="chronicle-heading">铺子修缮纪事（历次大改概况 · 共 57 次）</h3>
       <ol class="chronicle-list">
         <li class="chronicle-item">
           <div class="chronicle-item-head">
@@ -525,15 +527,355 @@ export function createShopModals(ctx) {
         <li class="chronicle-item">
           <div class="chronicle-item-head">
             <strong class="chronicle-era">第五纪 · 光影质感与细节终雕</strong>
-            <span class="chronicle-badge">9 次修缮</span>
+            <span class="chronicle-badge">10 次修缮</span>
           </div>
-          <p>多轮重铸掌中黑洞与全屋光线引力弯曲、细雕液态夜河涟漪与暖灯层次、补全南海诸岛鎏金附框，并开放暗房自摄底片与本卷店志。</p>
+          <p>重铸掌中黑洞与全屋光线引力弯曲、细雕莲花河灯与绕舟水路、补全南海诸岛鎏金附框与分境环境声景，并开放暗房自摄底片、来客纪念笺与本卷店志。</p>
         </li>
       </ol>
 
       <p style="color:var(--ink-muted);">快捷键提示：在奇珍屋中按 <code>1 / 2 / 3 / 4</code> 或轻点罗盘中心铜盘，即可依序游历四境。原版独立平面档案完整保留于 <a href="./archive.html" style="color:var(--gold-brass);">./archive.html</a>。</p>
     `;
     openDossier('COLOPHON · 向日葵花海与罗盘奇珍屋', '关于清舟的杂货铺 · 店志纪事', html);
+  }
+
+  /* ---------- 「清舟来客笺」Offscreen Xuan-Paper Card Generator ---------- */
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const lines = [];
+    for (const para of String(text || '').split('\n')) {
+      let cur = '';
+      for (const ch of para) {
+        const test = cur + ch;
+        if (ctx.measureText(test).width > maxWidth && cur) {
+          lines.push(cur);
+          cur = ch;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur || !para) lines.push(cur);
+    }
+    return lines;
+  }
+
+  function renderKeepsakeCardDataUrl({ kind, title, bodyLines, metaLine, sealed = true }) {
+    const W = 900;
+    const H = 1500;
+    const cvs = document.createElement('canvas');
+    cvs.width = W;
+    cvs.height = H;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return '';
+
+    // 1. Warm Xuan parchment gradient + subtle paper fiber specks
+    const bg = ctx.createRadialGradient(W * 0.45, H * 0.34, 80, W * 0.5, H * 0.5, H * 0.72);
+    bg.addColorStop(0, '#f7f0df');
+    bg.addColorStop(0.55, '#f0e4cc');
+    bg.addColorStop(1, '#e3d0ae');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    let s = 20261207;
+    const rnd = () => { s = (1664525 * s + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = 0; i < 1600; i++) {
+      const fx = rnd() * W;
+      const fy = rnd() * H;
+      const alpha = 0.025 + rnd() * 0.045;
+      ctx.fillStyle = rnd() > 0.35 ? `rgba(122, 86, 46, ${alpha})` : `rgba(218, 174, 92, ${alpha * 1.4})`;
+      ctx.fillRect(fx, fy, 1 + rnd() * 3, 1 + rnd() * 1.6);
+    }
+
+    // 2. Outer double hairline gilt-vermilion border & corners
+    ctx.strokeStyle = 'rgba(138, 92, 42, 0.58)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(42, 42, W - 84, H - 84);
+    ctx.strokeStyle = 'rgba(182, 54, 42, 0.44)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(54, 54, W - 108, H - 108);
+
+    const drawCorner = (cx, cy, dx, dy) => {
+      ctx.strokeStyle = 'rgba(138, 92, 42, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * 30);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * 30, cy);
+      ctx.stroke();
+    };
+    drawCorner(64, 64, 1, 1);
+    drawCorner(W - 64, 64, -1, 1);
+    drawCorner(64, H - 64, 1, -1);
+    drawCorner(W - 64, H - 64, -1, -1);
+
+    // 3. Header: Shop Mark + Solar Term + Date
+    const term = getSolarTerm();
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, '0')}月${String(now.getDate()).padStart(2, '0')}日`;
+
+    ctx.fillStyle = '#9c3227';
+    ctx.fillRect(92, 102, 58, 58);
+    ctx.strokeStyle = '#d4a762';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(96, 106, 50, 50);
+    ctx.fillStyle = '#f8efd9';
+    ctx.font = 'bold 30px "Noto Serif SC", "Songti SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('舟', 121, 132);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#241812';
+    ctx.font = 'bold 28px "Noto Serif SC", "Songti SC", serif';
+    ctx.fillText('清舟的杂货铺 · 来客笺', 170, 120);
+    ctx.fillStyle = '#7b5836';
+    ctx.font = '20px "Noto Serif SC", serif';
+    ctx.fillText(`${term.name} · ${term.mood} · ${dateStr}`, 170, 152);
+
+    ctx.strokeStyle = 'rgba(138, 92, 42, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(92, 192);
+    ctx.lineTo(W - 92, 192);
+    ctx.stroke();
+
+    // 4. Centerpiece Illustration Vignette
+    const vx = 92, vy = 226, vw = W - 184, vh = 370;
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(vx, vy, vw, vh, 14);
+    else ctx.rect(vx, vy, vw, vh);
+    ctx.clip();
+
+    if (kind === 'river') {
+      const sky = ctx.createLinearGradient(vx, vy, vx, vy + vh);
+      sky.addColorStop(0, '#0c162b');
+      sky.addColorStop(0.58, '#162844');
+      sky.addColorStop(1, '#09111f');
+      ctx.fillStyle = sky;
+      ctx.fillRect(vx, vy, vw, vh);
+
+      const moonGrad = ctx.createRadialGradient(vx + vw * 0.72, vy + 94, 4, vx + vw * 0.72, vy + 94, 90);
+      moonGrad.addColorStop(0, 'rgba(255, 246, 224, 0.96)');
+      moonGrad.addColorStop(0.28, 'rgba(186, 214, 248, 0.42)');
+      moonGrad.addColorStop(1, 'rgba(186, 214, 248, 0.0)');
+      ctx.fillStyle = moonGrad;
+      ctx.fillRect(vx, vy, vw, vh);
+      ctx.fillStyle = '#f8f2e4';
+      ctx.beginPath();
+      ctx.arc(vx + vw * 0.72, vy + 94, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1c2436';
+      ctx.beginPath();
+      ctx.moveTo(vx, vy + 240);
+      ctx.quadraticCurveTo(vx + vw * 0.5, vy + 145, vx + vw, vy + 240);
+      ctx.lineTo(vx + vw, vy + 258);
+      ctx.lineTo(vx, vy + 258);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111d32';
+      ctx.beginPath();
+      ctx.arc(vx + vw * 0.5, vy + 258, 72, Math.PI, 0);
+      ctx.fill();
+
+      const waterGrad = ctx.createLinearGradient(vx, vy + 242, vx, vy + vh);
+      waterGrad.addColorStop(0, '#0e1b2f');
+      waterGrad.addColorStop(1, '#060c18');
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(vx, vy + 242, vw, vh - 242);
+
+      const lx = vx + vw * 0.44, ly = vy + 308;
+      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, 92);
+      glow.addColorStop(0, 'rgba(255, 198, 96, 0.75)');
+      glow.addColorStop(0.5, 'rgba(255, 134, 48, 0.24)');
+      glow.addColorStop(1, 'rgba(255, 134, 48, 0.0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(vx, vy + 242, vw, vh - 242);
+
+      ctx.fillStyle = '#ffe5cc';
+      for (const ang of [-0.55, -0.25, 0, 0.25, 0.55]) {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(0, -14, 9, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffd16e';
+      ctx.beginPath();
+      ctx.arc(lx, ly - 16, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 206, 128, 0.35)';
+      ctx.lineWidth = 1.6;
+      for (const ry of [324, 338, 352]) {
+        const halfW = (368 - ry) * 1.45 + 32;
+        ctx.beginPath();
+        ctx.moveTo(lx - halfW, vy + ry);
+        ctx.lineTo(lx + halfW, vy + ry);
+        ctx.stroke();
+      }
+    } else {
+      const sky = ctx.createLinearGradient(vx, vy, vx, vy + vh);
+      sky.addColorStop(0, '#1e162e');
+      sky.addColorStop(0.55, '#593338');
+      sky.addColorStop(1, '#d88948');
+      ctx.fillStyle = sky;
+      ctx.fillRect(vx, vy, vw, vh);
+
+      const sunGlow = ctx.createRadialGradient(vx + vw * 0.5, vy + 210, 12, vx + vw * 0.5, vy + 210, 220);
+      sunGlow.addColorStop(0, 'rgba(255, 222, 148, 0.72)');
+      sunGlow.addColorStop(1, 'rgba(255, 172, 92, 0.0)');
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(vx, vy, vw, vh);
+
+      ctx.fillStyle = 'rgba(28, 18, 22, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(vx, vy + 286);
+      ctx.quadraticCurveTo(vx + vw * 0.35, vy + 230, vx + vw, vy + 278);
+      ctx.lineTo(vx + vw, vy + vh);
+      ctx.lineTo(vx, vy + vh);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 240, 214, 0.88)';
+      ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('墨 盐 · 题 赠 诗 签', vx + vw * 0.5, vy + 148);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(138, 92, 42, 0.48)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(vx, vy, vw, vh);
+
+    // 5. Title, Meta, and Wrapped Verse / River Wish Body
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#1c140f';
+    ctx.font = 'bold 40px "Noto Serif SC", "Songti SC", serif';
+    ctx.fillText(title, W * 0.5, 668);
+
+    ctx.fillStyle = '#7e5233';
+    ctx.font = '22px "Noto Serif SC", serif';
+    ctx.fillText(metaLine || `${term.name}记事`, W * 0.5, 716);
+
+    ctx.font = kind === 'river'
+      ? '34px "Noto Serif SC", "Songti SC", serif'
+      : '30px "Noto Serif SC", "Songti SC", serif';
+    ctx.fillStyle = '#241a13';
+
+    const wrapped = [];
+    for (const line of bodyLines) {
+      wrapped.push(...wrapCanvasText(ctx, line, W - 210));
+    }
+    const shown = wrapped.slice(0, 10);
+    const lineStep = kind === 'river' ? 56 : 50;
+    let curY = 795;
+    for (const l of shown) {
+      ctx.fillText(l, W * 0.5, curY);
+      curY += lineStep;
+    }
+
+    // 6. Vermilion Seal Stamp & Footer
+    if (sealed) {
+      ctx.save();
+      ctx.translate(150, 1280);
+      ctx.strokeStyle = '#b92b21';
+      ctx.fillStyle = 'rgba(185, 43, 33, 0.92)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(-42, -42, 84, 84);
+      ctx.fillRect(-35, -35, 70, 70);
+      ctx.fillStyle = '#f8efdc';
+      ctx.font = 'bold 26px "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('清', 15, -14);
+      ctx.fillText('舟', 15, 16);
+      ctx.fillText('之', -15, -14);
+      ctx.fillText('印', -15, 16);
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#6f5032';
+    ctx.font = '21px "Noto Serif SC", serif';
+    ctx.fillText('一海四境 · 向日葵花海与黄铜罗盘奇珍屋', W - 96, 1265);
+    ctx.font = '18px monospace';
+    ctx.fillStyle = 'rgba(111, 80, 50, 0.82)';
+    ctx.fillText('qingzhou-curiosity-shop', W - 96, 1300);
+
+    return cvs.toDataURL('image/png');
+  }
+
+  function openKeepsakeModal(kind = 'river') {
+    let title = '江南夜河 · 放灯留念';
+    let metaLine = '';
+    let bodyLines = [];
+    let sealed = true;
+    const term = getSolarTerm();
+
+    if (kind === 'moyan') {
+      const notes = archive().notes || [];
+      const cur = notes.find((p) => p.slug === state.selectedPoemSlug) || notes[0];
+      title = `《${cur?.title || '墨盐'}》`;
+      metaLine = `${cur?.id || ''} · ${cur?.date || ''}${cur?.place ? ` · ${cur.place}` : ''}`;
+      bodyLines = (cur?.body || []).flatMap((st) => st.split('\n')).filter((l) => l.trim()).slice(0, 8);
+      sealed = Boolean(getSealsMap()[cur?.slug]) || true;
+    } else {
+      const wishes = getRiverWishes();
+      const latest = wishes[0];
+      title = '窗外夜河 · 莲灯寄远';
+      metaLine = `${term.name}夜色 · ${latest?.stamp || '🏮'} ${latest?.date || '此刻'}`;
+      bodyLines = [
+        `「${latest?.text || '愿这一盏莲灯顺水漂远，把温柔留在此夜江南。'}」`
+      ];
+    }
+
+    const dataUrl = renderKeepsakeCardDataUrl({ kind, title, bodyLines, metaLine, sealed });
+    const fname = `qingzhou-keepsake-${kind}-${Date.now()}.png`;
+    const html = `
+      <div class="keepsake-stage">
+        <img class="keepsake-img" src="${dataUrl}" alt="清舟来客笺纪念图" />
+      </div>
+      <div class="keepsake-actions">
+        <a class="hud-btn hud-btn-primary" href="${dataUrl}" download="${esc(fname)}" id="btn-download-keepsake">保存高清来客笺 (.png) ↓</a>
+        <p class="keepsake-hint">桌面端点击即可下载保存；手机端亦可长按图片存入相册留念。</p>
+      </div>
+    `;
+    openDossier('KEEPSAKE · 清舟来客笺', '清舟来客笺 · 一键留念', html);
+    playChimeSound();
+  }
+
+  /* ---------- Soundscape & Ambient Realm Crossfade Controller ---------- */
+  const realmSoundscape = createRealmSoundscape();
+  let lastSceneAct = 'meadow';
+  let lastSceneRealm = 'study';
+
+  function refreshAmbientUI() {
+    const labelEl = document.getElementById('dock-ambient-label');
+    const toggleBtn = document.getElementById('dock-ambient-toggle');
+    const label = realmSoundscape.getSceneLabel();
+    const on = realmSoundscape.isEnabled();
+    if (labelEl) labelEl.textContent = `分境环境声 · ${label}`;
+    if (toggleBtn) {
+      toggleBtn.textContent = on ? '已开启 ♪' : '已关闭';
+      toggleBtn.classList.toggle('is-active', on);
+      toggleBtn.setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  function syncSoundscapeScene(act, realm) {
+    lastSceneAct = act;
+    lastSceneRealm = realm;
+    realmSoundscape.setScene(act, realm);
+    refreshAmbientUI();
+  }
+
+  function setAmbientEnabled(next) {
+    const actual = realmSoundscape.setEnabled(next);
+    realmSoundscape.setScene(lastSceneAct, lastSceneRealm);
+    refreshAmbientUI();
+    return actual;
   }
 
   /* ---------- Music Sound Dock ---------- */
@@ -546,7 +888,14 @@ export function createShopModals(ctx) {
     const progress = document.getElementById('dock-progress');
     const elapsed = document.getElementById('dock-elapsed');
     const duration = document.getElementById('dock-duration');
+    const ambientToggle = document.getElementById('dock-ambient-toggle');
     if (!dock || !audio) return;
+
+    refreshAmbientUI();
+    ambientToggle?.addEventListener('click', () => {
+      const next = setAmbientEnabled(!realmSoundscape.isEnabled());
+      showToast(next ? `已开启分境环境声（${realmSoundscape.getSceneLabel()}） ♪` : '已关闭分境环境声');
+    });
 
     const fmt = (t) => (Number.isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00');
     const update = () => {
@@ -738,6 +1087,7 @@ export function createShopModals(ctx) {
         <div class="deck-actions">
           <button type="button" class="hud-btn hud-btn-primary" id="btn-open-poem-book">全本与眉批 ↗</button>
           <button type="button" class="hud-btn" id="btn-toggle-seal">${sealed ? '已盖「清舟」朱印 ✓' : '加盖朱砂印'}</button>
+          <button type="button" class="hud-btn" id="btn-moyan-keepsake">生成来客笺 ✨</button>
         </div>
       `;
       body.querySelector('#deck-poem-select')?.addEventListener('change', (e) => {
@@ -755,6 +1105,7 @@ export function createShopModals(ctx) {
         showToast(next ? '寿山石印落纸，已盖「清舟」朱砂印 ✨' : '已轻拭朱砂印记');
         renderExhibitDeck(true);
       });
+      body.querySelector('#btn-moyan-keepsake')?.addEventListener('click', () => openKeepsakeModal('moyan'));
       return;
     }
 
@@ -867,6 +1218,9 @@ export function createShopModals(ctx) {
           <input type="text" id="river-wish-input" maxlength="96" placeholder="写下河灯寄语…" aria-label="河灯寄语" />
           <button type="submit" class="hud-btn hud-btn-primary">放灯 ✨</button>
         </form>
+        <div class="deck-actions">
+          <button type="button" class="hud-btn" id="btn-river-keepsake">生成来客笺 ✨</button>
+        </div>
         <div class="deck-drawer${drawerOpen ? ' is-open' : ''}">
           <button type="button" class="deck-drawer-toggle" id="btn-river-wishes-drawer" aria-expanded="${drawerOpen}">
             <span>${drawerOpen ? '收起河灯寄语' : `过往河灯寄语（${wishes.length} 盏）`}</span>
@@ -903,9 +1257,10 @@ export function createShopModals(ctx) {
         state.riverWishesOpen = true;
         playWaterSplashSound();
         onSpawnWishLantern?.();
-        showToast('一盏新河灯已飘进微缩江南夜河 ✨');
+        showToast('一盏莲花河灯已轻落江南夜河 ✨');
         renderExhibitDeck(true);
       });
+      body.querySelector('#btn-river-keepsake')?.addEventListener('click', () => openKeepsakeModal('river'));
     }
   }
 
@@ -979,6 +1334,9 @@ export function createShopModals(ctx) {
     openPoemDossier,
     openLabDossier,
     openAboutDossier,
+    openKeepsakeModal,
+    syncSoundscapeScene,
+    setAmbientEnabled,
     renderExhibitDeck,
     bindModalEvents
   };

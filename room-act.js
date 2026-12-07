@@ -662,30 +662,139 @@ export function buildRoomAct(dpr = 1) {
   }
 
   // Dynamic spawned lotus wish lanterns drifting along the real outside canal
+  // Elliptical boat hull obstacles in miniRiverMount space (hull+oar margin so zero clipping occurs)
+  const RIVER_BOAT_OBSTACLES = [
+    { x: -0.616, z: -3.920, rx: 0.34, rz: 0.62 },
+    { x: 0.528, z: -4.690, rx: 0.34, rz: 0.62 },
+    { x: -0.110, z: -5.724, rx: 0.34, rz: 0.62 },
+    { x: -0.792, z: -6.670, rx: 0.34, rz: 0.62 },
+    { x: 0.682, z: -7.396, rx: 0.34, rz: 0.62 },
+    { x: 0.088, z: -8.210, rx: 0.34, rz: 0.62 }
+  ];
   const spawnedLanterns = [];
   function disposeGroupRecursive(obj) {
+    const disposedGeos = new Set();
+    const disposedMats = new Set();
     obj.traverse((ch) => {
       if (ch.isMesh) {
-        ch.geometry?.dispose?.();
-        ch.material?.dispose?.();
+        if (ch.geometry && !disposedGeos.has(ch.geometry)) {
+          disposedGeos.add(ch.geometry);
+          ch.geometry.dispose?.();
+        }
+        if (ch.material && !disposedMats.has(ch.material)) {
+          disposedMats.add(ch.material);
+          ch.material.dispose?.();
+        }
       }
     });
   }
+  function resolveBoatObstacles(ln, dt, elapsed, stepDt) {
+    const targetVz = -0.22 - 0.04 * Math.sin(ln.phase);
+    const targetVx = Math.sin(elapsed * 0.58 + ln.phase) * 0.042;
+    let steerX = (targetVx - ln.vx) * 2.2;
+    let steerZ = (targetVz - ln.vz) * 2.2;
+
+    for (const ob of RIVER_BOAT_OBSTACLES) {
+      const dx = ln.x - ob.x;
+      const dz = ln.z - ob.z;
+      const nx = dx / ob.rx;
+      const nz = dz / ob.rz;
+      const d2 = nx * nx + nz * nz;
+      if (d2 < 2.55) {
+        const d = Math.max(0.08, Math.sqrt(d2));
+        const push = (1.60 - d) * 0.65;
+        const sideSign = Math.abs(dx) < 0.03 ? (ln.phase % 2 > 1 ? 1 : -1) : Math.sign(dx);
+        steerX += (nx / d + sideSign * 0.85) * push;
+        if (nz < 0.2) steerZ += (nz / d) * push * 0.25;
+      }
+    }
+
+    for (const other of spawnedLanterns) {
+      if (other === ln) continue;
+      const dx = ln.x - other.x;
+      const dz = ln.z - other.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < 0.085 && distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
+        const rep = (0.29 - dist) * 1.1;
+        steerX += (dx / dist) * rep;
+        steerZ += (dz / dist) * rep * 0.4;
+      }
+    }
+
+    const maxX = ln.z < -7.2 ? 0.74 : 0.94;
+    if (ln.x > maxX) steerX -= (ln.x - maxX) * 4.5;
+    if (ln.x < -maxX) steerX += (-maxX - ln.x) * 4.5;
+
+    ln.vx = THREE.MathUtils.clamp(ln.vx + steerX * stepDt, -0.34, 0.34);
+    ln.vz = THREE.MathUtils.clamp(ln.vz + steerZ * stepDt, -0.32, -0.11);
+    ln.x = THREE.MathUtils.clamp(ln.x + ln.vx * stepDt, -maxX - 0.08, maxX + 0.08);
+    ln.z += ln.vz * stepDt;
+
+    // Hard boundary guard: strictly guarantee zero intersection with any boat hull ellipse
+    for (const ob of RIVER_BOAT_OBSTACLES) {
+      const dx = ln.x - ob.x;
+      const dz = ln.z - ob.z;
+      const nx = dx / ob.rx;
+      const nz = dz / ob.rz;
+      const d2 = nx * nx + nz * nz;
+      if (d2 < 1.0) {
+        const d = Math.max(1e-4, Math.sqrt(d2));
+        const scaleOut = 1.03 / d;
+        ln.x = THREE.MathUtils.clamp(ob.x + dx * scaleOut, -maxX - 0.06, maxX + 0.06);
+        ln.z = ob.z + dz * scaleOut;
+      }
+    }
+  }
+  function pickClearSpawnX() {
+    let bestX = 0.0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 6; i++) {
+      const cand = -0.78 + Math.random() * 1.56;
+      let minDist = 9.0;
+      for (const ln of spawnedLanterns) {
+        if (ln.z > -3.6) {
+          minDist = Math.min(minDist, Math.hypot(cand - ln.x, (-1.82) - ln.z));
+        }
+      }
+      if (minDist > bestScore) {
+        bestScore = minDist;
+        bestX = cand;
+      }
+    }
+    return bestX;
+  }
   function spawnWishLantern(onSplash) {
     const lan = createMiniWishLanternMesh();
-    lan.scale.setScalar(1.85);
-    const xBase = (Math.random() - 0.5) * 1.8;
-    const zStart = -2.2;
-    lan.position.set(xBase, -0.17, zStart);
+    const xBase = pickClearSpawnX();
+    const zStart = -1.78;
+    const baseScale = 0.94 + Math.random() * 0.14;
+    lan.scale.setScalar(baseScale * 0.25);
+    lan.position.set(xBase, -0.205, zStart);
+    lan.userData.setLanternVisual?.(0.02, 0.5);
     miniRiverMount.add(lan);
-    spawnedLanterns.push({ mesh: lan, z: zStart, xBase, phase: Math.random() * Math.PI * 2 });
+    const rec = {
+      mesh: lan,
+      x: xBase,
+      z: zStart,
+      vx: 0.0,
+      vz: -0.22,
+      age: 0.0,
+      fade: 0.02,
+      baseScale,
+      phase: Math.random() * Math.PI * 2
+    };
+    spawnedLanterns.push(rec);
     onSplash?.(xBase, zStart);
     if (spawnedLanterns.length > 10) {
       const old = spawnedLanterns.shift();
+      const oldFlame = old.mesh.userData?.flameMesh || old.mesh;
+      const bIdx = extraBloomTargets.indexOf(oldFlame);
+      if (bIdx >= 0) extraBloomTargets.splice(bIdx, 1);
       miniRiverMount.remove(old.mesh);
       disposeGroupRecursive(old.mesh);
     }
-    return { x: xBase, z: zStart };
+    return { x: xBase, z: zStart, boatObstacles: RIVER_BOAT_OBSTACLES };
   }
 
   // Mechanical Morph & Prop Awakening State
@@ -998,18 +1107,31 @@ export function buildRoomAct(dpr = 1) {
       }
     }
 
-    // 5. Floating Spawned Lotus Wish Lanterns along outside Jiangnan Canal
+    // 5. Floating Spawned Lotus Wish Lanterns along outside Jiangnan Canal (smooth entry, boat avoidance & mist exit)
     for (const ln of spawnedLanterns) {
+      const stepDt = prefersReducedMotion ? dt * 0.25 : dt;
+      ln.age += stepDt;
       if (!prefersReducedMotion) {
-        ln.z -= dt * 0.26;
-        if (ln.z < -8.8) ln.z = -2.2;
-        ln.mesh.position.set(
-          ln.xBase + Math.sin(elapsed * 1.15 + ln.phase) * 0.09,
-          -0.17 + Math.sin(elapsed * 2.1 + ln.phase) * 0.015,
-          ln.z
-        );
-        ln.mesh.rotation.y = elapsed * 0.35 + ln.phase;
+        resolveBoatObstacles(ln, dt, elapsed, stepDt);
+        if (ln.z < -10.85) {
+          ln.x = pickClearSpawnX();
+          ln.z = -1.78;
+          ln.vx = 0.0;
+          ln.vz = -0.22;
+          ln.age = 0.0;
+        }
       }
+      const enterT = smoothstep(0.0, 1.35, ln.age);
+      const exitT = smoothstep(-10.8, -8.35, ln.z);
+      ln.fade = enterT * exitT;
+      const waterlineY = THREE.MathUtils.lerp(-0.205, -0.181, enterT) + Math.sin(elapsed * 2.15 + ln.phase) * 0.006;
+      ln.mesh.position.set(ln.x, waterlineY, ln.z);
+      ln.mesh.scale.setScalar(ln.baseScale * THREE.MathUtils.lerp(0.25, 1.0, enterT));
+      ln.mesh.rotation.x = Math.sin(elapsed * 1.65 + ln.phase) * 0.035;
+      ln.mesh.rotation.z = Math.cos(elapsed * 1.35 + ln.phase) * 0.032;
+      ln.mesh.rotation.y = elapsed * 0.24 + ln.phase;
+      const flicker = 0.5 + 0.5 * Math.sin(elapsed * 7.2 + ln.phase * 3.1);
+      ln.mesh.userData.setLanternVisual?.(ln.fade, flicker);
     }
   }
 
@@ -1025,6 +1147,7 @@ export function buildRoomAct(dpr = 1) {
     getMorphState: () => ({ ...morph }),
     spawnWishLantern,
     getSpawnedLanterns: () => spawnedLanterns,
+    getRiverBoatObstacles: () => RIVER_BOAT_OBSTACLES,
     triggerSealStamp,
     triggerSingularityPulse,
     setSingularityDoppler,

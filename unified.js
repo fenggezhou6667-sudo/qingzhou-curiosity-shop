@@ -367,7 +367,8 @@ function spawnWishWithSplash() {
   const spawned = roomAct.getSpawnedLanterns?.();
   if (spawned?.length) {
     const newest = spawned[spawned.length - 1];
-    roomAct.registerBloomTarget?.(newest.mesh);
+    const flameTarget = newest.mesh.userData?.flameMesh || newest.mesh;
+    roomAct.registerBloomTarget?.(flameTarget);
     if (state.act === 'shop') syncBloomSelection();
   }
   return res;
@@ -856,6 +857,7 @@ function applyActAtmosphere(act, realm = state.realm) {
     globalAmbient.intensity = realm === 'singularity' ? 0.08 : 0.16;
     selectiveBloom.intensity = realm === 'singularity' ? 0.72 : 0.64;
   }
+  modals?.syncSoundscapeScene?.(act, realm);
 }
 
 function warmUpActShaders(actName) {
@@ -1628,9 +1630,10 @@ function updateActiveWorldSimulations(elapsed, dt) {
       const activeWish = roomAct.getSpawnedLanterns();
       for (let j = 0; j < 8; j++) {
         if (j < activeWish.length) {
-          const mp = activeWish[j].mesh.position;
+          const item = activeWish[j];
+          const mp = item.mesh.position;
           const lp = mountToRiverLocal(mp.x, mp.z);
-          wlArr[j].set(lp.x, -6.4, lp.z, 1.0);
+          wlArr[j].set(lp.x, -6.4, lp.z, item.fade ?? 1.0);
         } else {
           wlArr[j].set(0, 0, 0, 0.0);
         }
@@ -2115,6 +2118,25 @@ window.__qzSpawnLantern = () => {
   composer.render(0.016);
   return res;
 };
+window.__qzStepRiverSim = (seconds = 1.0, steps = 30) => {
+  const stepDt = seconds / Math.max(1, steps);
+  for (let i = 0; i < steps; i++) {
+    simElapsed += stepDt;
+    updateActiveWorldSimulations(simElapsed, stepDt);
+  }
+  if (state.act === 'shop' && state.roomLoaded && roomAct.miniRiverMount?.visible && canalReflector && riverWaterMesh) {
+    canalReflector.render(scene, camera, riverWaterMesh);
+  }
+  composer.render(0.016);
+  const lanterns = (roomAct.getSpawnedLanterns?.() || []).map((ln) => ({
+    x: Number(ln.x.toFixed(3)),
+    z: Number(ln.z.toFixed(3)),
+    fade: Number(ln.fade.toFixed(3))
+  }));
+  return { lanterns, obstacles: roomAct.getRiverBoatObstacles?.() || [] };
+};
+window.__qzOpenKeepsake = (kind = 'river') => modals.openKeepsakeModal(kind);
+window.__qzToggleAmbient = (on) => modals.setAmbientEnabled(on);
 window.__qzStepShopOrbit = (dTheta = 0, dPhi = 0) => {
   shopControls.rotate(dTheta, dPhi, false);
   shopControls.update(0.05);
